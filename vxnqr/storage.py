@@ -374,13 +374,29 @@ class MarketStore:
         import hashlib
         digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
         with self.connect() as c:
-            c.execute(
+            cursor = c.execute(
                 """INSERT OR IGNORE INTO intelligence_snapshots
                 (symbol,timeframe,source_close_time,captured_at,schema_version,payload_json,payload_sha256)
                 VALUES(?,?,?,?,?,?,?)""",
                 (record["symbol"],record["timeframe"],str(record["source_close_time"]),
                  str(record["captured_at"]),record["schema_version"],payload,digest),
             )
+            if cursor.rowcount == 0:
+                existing = c.execute(
+                    """SELECT payload_json,payload_sha256 FROM intelligence_snapshots
+                    WHERE symbol=? AND timeframe=? AND source_close_time=?""",
+                    (record["symbol"],record["timeframe"],str(record["source_close_time"])),
+                ).fetchone()
+                if existing is None:
+                    raise RuntimeError("Snapshot insert was ignored but the immutable row could not be retrieved.")
+                stored_payload, stored_digest = existing
+                stored_actual = hashlib.sha256(stored_payload.encode("utf-8")).hexdigest()
+                if stored_actual != stored_digest:
+                    raise RuntimeError("Existing immutable snapshot failed its stored SHA-256 integrity check.")
+                # The first capture for a source candle is immutable. Return the
+                # digest actually persisted, not the digest of a later ignored
+                # payload assembled from newer auxiliary observations.
+                return stored_digest
         return digest
 
     def intelligence_snapshots(self, symbol=None, timeframe="1h", limit=5000):
