@@ -133,3 +133,105 @@ def analyze_futures_positioning(
         "funding_bias": funding_bias,
         "funding_rate": float(funding_rate) if funding_rate is not None else None,
     }
+
+
+def _true_range(data: pd.DataFrame) -> pd.Series:
+    high = pd.to_numeric(data["high"], errors="coerce")
+    low = pd.to_numeric(data["low"], errors="coerce")
+    close = pd.to_numeric(data["close"], errors="coerce")
+    previous = close.shift(1)
+    return pd.concat(
+        [(high - low), (high - previous).abs(), (low - previous).abs()], axis=1
+    ).max(axis=1)
+
+
+def analyze_volatility(candles: pd.DataFrame, period: int = 14, lookback: int = 100) -> dict:
+    """Measure ATR/close and rank it against the symbol's own recent history."""
+    data = _closed_sorted(candles)
+    empty = {"state": "INSUFFICIENT_DATA", "natr_pct": None, "percentile": None}
+    if period < 2 or lookback < 20:
+        raise ValueError("period must be >= 2 and lookback must be >= 20")
+    if len(data) < period + lookback + 1 or not {"high", "low", "close"}.issubset(data.columns):
+        return empty
+    close = pd.to_numeric(data["close"], errors="coerce")
+    atr = _true_range(data).rolling(period, min_periods=period).mean()
+    natr = (atr / close.replace(0, pd.NA)) * 100
+    history = natr.iloc[-lookback-1:-1].dropna()
+    current = natr.iloc[-1]
+    if len(history) < max(20, int(lookback * 0.8)) or pd.isna(current):
+        return empty
+    percentile = float((history <= current).mean() * 100)
+    state = "HIGH" if percentile >= 80 else "LOW" if percentile <= 20 else "NORMAL"
+    return {"state": state, "natr_pct": round(float(current), 3),
+            "percentile": round(percentile, 1)}
+
+
+def _adx(data: pd.DataFrame, period: int = 14) -> pd.Series:
+    high = pd.to_numeric(data["high"], errors="coerce")
+    low = pd.to_numeric(data["low"], errors="coerce")
+    close = pd.to_numeric(data["close"], errors="coerce")
+    up = high.diff()
+    down = -low.diff()
+    plus_dm = up.where((up > down) & (up > 0), 0.0)
+    minus_dm = down.where((down > up) & (down > 0), 0.0)
+    tr = _true_range(data)
+    atr = tr.ewm(alpha=1 / period, adjust=False, min_periods=period).mean()
+    plus_di = 100 * plus_dm.ewm(alpha=1 / period, adjust=False, min_periods=period).mean() / atr.replace(0, pd.NA)
+    minus_di = 100 * minus_dm.ewm(alpha=1 / period, adjust=False, min_periods=period).mean() / atr.replace(0, pd.NA)
+    denominator = (plus_di + minus_di).replace(0, pd.NA)
+    dx = 100 * (plus_di - minus_di).abs() / denominator
+    return dx.ewm(alpha=1 / period, adjust=False, min_periods=period).mean()
+
+
+def detect_market_regime(candles: pd.DataFrame, period: int = 14) -> dict:
+    """Classify trend/range and volatility regime using closed candles only."""
+    data = _closed_sorted(candles)
+    empty = {"regime": "INSUFFICIENT_DATA", "adx": None, "direction": "UNKNOWN"}
+    if period < 2:
+        raise ValueError("period must be >= 2")
+    if len(data) < max(2 * period + 5, 40) or not {"high", "low", "close"}.issubset(data.columns):
+        return empty
+    adx_values = _adx(data, period)
+    adx_value = adx_values.iloc[-1]
+    volatility = analyze_volatility(data, period=period, lookback=min(100, max(20, len(data) - period - 1)))
+    if pd.isna(adx_value) or volatility["state"] == "INSUFFICIENT_DATA":
+        return empty
+    close = pd.to_numeric(data["close"], errors="coerce")
+    direction = "UP" if close.iloc[-1] > close.iloc[-min(21, len(close))] else (
+        "DOWN" if close.iloc[-1] < close.iloc[-min(21, len(close))] else "FLAT"
+    )
+    trending = float(adx_value) >= 25
+    if volatility["state"] == "HIGH":
+        regime = "HIGH_VOLATILITY_TRENDING" if trending else "HIGH_VOLATILITY_RANGE"
+    else:
+        regime = ("TRENDING_" + direction) if trending and direction != "FLAT" else (
+            "TRENDING" if trending else "RANGING"
+        )
+    return {"regime": regime, "adx": round(float(adx_value), 2),
+            "direction": direction, "volatility_state": volatility["state"],
+            "volatility_percentile": volatility["percentile"]}
+
+
+def analyze_liquidity(snapshot: dict | pd.Series | None) -> dict:
+    """Summarize quoted spread and displayed top-of-book notional; not executable depth."""
+    if snapshot is None:
+        snapshot = {}
+    if hasattr(snapshot, "to_dict"):
+        snapshot = snapshot.to_dict()
+    try:
+        bid = float(snapshot.get("best_bid"))
+        ask = float(snapshot.get("best_ask"))
+        mark = float(snapshot.get("mark_price"))
+        bid_qty = float(snapshot.get("bid_qty"))
+        ask_qty = float(snapshot.get("ask_qty"))
+    except (TypeError, ValueError):
+        return {"state": "INSUFFICIENT_DATA", "spread_bps": None, "top_book_notional": None}
+    if not all(pd.notna(v) for v in (bid, ask, mark, bid_qty, ask_qty)):
+        return {"state": "INSUFFICIENT_DATA", "spread_bps": None, "top_book_notional": None}
+    if min(bid, ask, mark) <= 0 or ask < bid or min(bid_qty, ask_qty) < 0:
+        return {"state": "INVALID_BOOK", "spread_bps": None, "top_book_notional": None}
+    spread_bps = (ask - bid) / mark * 10000
+    notional = bid * bid_qty + ask * ask_qty
+    state = "WIDE" if spread_bps >= 20 else "MODERATE" if spread_bps >= 5 else "TIGHT"
+    return {"state": state, "spread_bps": round(spread_bps, 2),
+            "top_book_notional": round(notional, 2)}
