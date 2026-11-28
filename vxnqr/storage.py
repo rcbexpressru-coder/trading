@@ -70,6 +70,16 @@ CREATE TABLE IF NOT EXISTS intelligence_snapshots (
  UNIQUE(symbol,timeframe,source_close_time));
 CREATE INDEX IF NOT EXISTS idx_intelligence_snapshot_time
  ON intelligence_snapshots(symbol,timeframe,source_close_time);
+CREATE TABLE IF NOT EXISTS research_experiments (
+ experiment_id TEXT PRIMARY KEY, hypothesis_id TEXT NOT NULL, hypothesis_version INTEGER NOT NULL,
+ created_at TEXT NOT NULL, strategy_name TEXT NOT NULL, strategy_version TEXT NOT NULL,
+ code_revision TEXT NOT NULL, timeframe TEXT NOT NULL, horizon TEXT NOT NULL,
+ cost_assumptions TEXT NOT NULL, parameters_json TEXT NOT NULL,
+ dataset_manifest_json TEXT NOT NULL, dataset_manifest_sha256 TEXT NOT NULL,
+ metrics_json TEXT NOT NULL, status TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_research_experiments_hypothesis
+ ON research_experiments(hypothesis_id,hypothesis_version,created_at);
 """
 
 
@@ -379,6 +389,40 @@ class MarketStore:
             frame["source_close_time"] = pd.to_datetime(frame["source_close_time"],utc=True,errors="coerce")
             frame["captured_at"] = pd.to_datetime(frame["captured_at"],utc=True,errors="coerce")
             frame["payload"] = frame["payload_json"].map(lambda x: json.loads(x) if x else {})
+        return frame
+
+    def register_research_experiment(self, record):
+        """Append one immutable experiment manifest; duplicate IDs are ignored."""
+        with self.connect() as c:
+            c.execute(
+                """INSERT OR IGNORE INTO research_experiments
+                (experiment_id,hypothesis_id,hypothesis_version,created_at,strategy_name,
+                 strategy_version,code_revision,timeframe,horizon,cost_assumptions,
+                 parameters_json,dataset_manifest_json,dataset_manifest_sha256,metrics_json,status)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (record["experiment_id"],record["hypothesis_id"],int(record["hypothesis_version"]),
+                 record["created_at"],record["strategy_name"],record["strategy_version"],
+                 record["code_revision"],record["timeframe"],record["horizon"],
+                 record["cost_assumptions"],
+                 json.dumps(record["parameters"],sort_keys=True,separators=(",",":"),allow_nan=False),
+                 json.dumps(record["dataset_manifest"],sort_keys=True,separators=(",",":"),allow_nan=False),
+                 record["dataset_manifest_sha256"],
+                 json.dumps(record.get("metrics",{}),sort_keys=True,separators=(",",":"),allow_nan=False),
+                 record.get("status","REGISTERED")),
+            )
+
+    def research_experiments(self, hypothesis_id=None):
+        query = "SELECT * FROM research_experiments"
+        params = ()
+        if hypothesis_id:
+            query += " WHERE hypothesis_id=?"
+            params = (hypothesis_id,)
+        query += " ORDER BY created_at DESC"
+        with self.connect() as c:
+            frame = pd.read_sql_query(query,c,params=params)
+        for column, target in (("parameters_json","parameters"),("dataset_manifest_json","dataset_manifest"),("metrics_json","metrics")):
+            if not frame.empty:
+                frame[target] = frame[column].map(lambda value: json.loads(value) if value else {})
         return frame
 
     def save_shadow_observation(self, record):
