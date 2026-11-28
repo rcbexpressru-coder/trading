@@ -12,6 +12,7 @@ from .storage import MarketStore
 from .memory import build_memory_record
 from .shadow import build_shadow_record
 from .snapshots import build_intelligence_snapshot
+from .evidence import build_evidence_bundle
 from .universe import select_usdt_perpetuals
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -99,10 +100,36 @@ async def collect_once(symbols=None, timeframes=None, include_historical=True):
                             "timestamp": str(oi_frame.iloc[-1]["timestamp"]),
                             "sum_open_interest": float(oi_frame.iloc[-1]["sum_open_interest"])
                         }
-                    snapshot = build_intelligence_snapshot(memory_record, market_context)
-                    if snapshot:
-                        digest = store.save_intelligence_snapshot(snapshot)
-                        log.info("%s immutable Stage 29 evidence snapshot %s", symbol, digest[:12])
+                    # Stage 30: preserve bounded raw evidence alongside the closed-candle state.
+                    # Every feed retains its own timestamp; reads are sequential, not atomic.
+                    candles_1h = store.candles(symbol, "1h", 240)
+                    candles_4h = store.candles(symbol, "4h", 120)
+                    quote_history = store.snapshot_history(symbol, 24)
+                    funding_history = store.funding_history(symbol, 20)
+                    oi_history = store.open_interest_history(symbol, "1h", 72)
+                    liquidation_history = store.liquidation_events(symbol, 100)
+                    anomaly_history = store.anomaly_events(limit=500)
+                    if not anomaly_history.empty:
+                        anomaly_history = anomaly_history.loc[anomaly_history["symbol"] == symbol].tail(100)
+                    evidence_sections = {
+                        "candles_1h": candles_1h.to_dict(orient="records"),
+                        "candles_4h": candles_4h.to_dict(orient="records"),
+                        "quote_snapshots": quote_history.to_dict(orient="records"),
+                        "funding_history": funding_history.to_dict(orient="records"),
+                        "open_interest_history_1h": oi_history.to_dict(orient="records"),
+                        "observed_liquidations": liquidation_history.to_dict(orient="records"),
+                        "anomaly_history": anomaly_history.to_dict(orient="records"),
+                        "latest_market_context": market_context,
+                    }
+                    bundle = build_evidence_bundle(memory_record, evidence_sections)
+                    if bundle:
+                        digest = store.save_intelligence_snapshot(bundle)
+                        log.info("%s immutable Stage 30 evidence bundle %s", symbol, digest[:12])
+                    else:
+                        snapshot = build_intelligence_snapshot(memory_record, market_context)
+                        if snapshot:
+                            digest = store.save_intelligence_snapshot(snapshot)
+                            log.info("%s immutable Stage 29 evidence snapshot %s", symbol, digest[:12])
                     log.info("%s closed-candle memory, shadow ledger and evidence vault updated", symbol)
             except Exception:
                 log.exception("Intelligence memory update failed: %s", symbol)
