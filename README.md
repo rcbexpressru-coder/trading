@@ -220,3 +220,10 @@ The research matrix evaluates five transparent rule hypotheses on the latest ful
 Each hypothesis publishes its own BULLISH, BEARISH or NEUTRAL state, rationale and key inputs. The aggregate view reports directional balance, vote agreement, active-vote coverage and explicit disagreement. A consensus label requires at least two active hypotheses; one active hypothesis is LOW_COVERAGE, conflicting hypotheses remain visible, and no active votes produce NO_ACTIVE_VIEW. Directional balance is normalized against all five hypotheses; vote agreement is calculated only among active directional votes.
 
 This is an explainable research comparison, not an optimized strategy ensemble or calibrated probability model. Contrarian RSI/Bollinger hypotheses can intentionally disagree with trend-following hypotheses. The module uses closed candles and a prior-bar volume reference; prefix-invariance tests ensure future appended candles do not alter a historical cutoff result. It does not simulate fees, funding, slippage, leverage, liquidation, portfolio exposure or execution, and it does not emit orders or recommendations.
+
+
+## Stage 40 — System Readiness Console
+
+A single local operator view now checks SQLite quick integrity, required schema tables, selected symbol/timeframe candle counts, latest closed-candle age, Stage 30 evidence-bundle count and Stage 38 collector health. Each symbol/timeframe is classified as MISSING, INSUFFICIENT_HISTORY, STALE or READY using explicit candle-count and freshness rules. The overall state distinguishes BLOCKED, NOT_READY, READY_WITH_WARNINGS and READY.
+
+READY means the selected local research dataset meets these technical checks; it is not an exchange-availability guarantee, regulatory approval, trading authorization or evidence that a strategy is profitable. Stage 30 bundle counts are not a substitute for the Stage 37 digest/temporal replay audit. The page is local and read-only.
