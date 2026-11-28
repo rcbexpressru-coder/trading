@@ -42,7 +42,9 @@ Configure these values in `.env`:
 - `VXNQR_SYMBOLS`: core symbols always retained in the universe.
 - `VXNQR_MAX_SYMBOLS`: maximum number of symbols collected and shown (default 20; maximum 100).
 - `VXNQR_MIN_QUOTE_VOLUME`: minimum 24-hour quote volume in USDT for additional discovered symbols (default 10,000,000).
-- `VXNQR_TIMEFRAMES`: collection timeframes (default 1m, 5m, 15m, 1h, 4h).\n- `VXNQR_POLL_SECONDS`: delay after each complete collection cycle (default 60 seconds).\n- `VXNQR_HISTORY_REFRESH_SECONDS`: refresh slower funding/open-interest history every 30 minutes by default (minimum 5 minutes).
+- `VXNQR_TIMEFRAMES`: collection timeframes (default 1m, 5m, 15m, 1h, 4h).
+- `VXNQR_POLL_SECONDS`: delay after each complete collection cycle (default 60 seconds).
+- `VXNQR_HISTORY_REFRESH_SECONDS`: refresh slower funding/open-interest history every 30 minutes by default (minimum 5 minutes).
 
 The dashboard provides a market-wide scanner using stored 1h/4h data. Select symbols in the sidebar to inspect individual charts and multi-timeframe detail. Newly discovered symbols may show “Collecting / insufficient” until enough closed candles have been stored.
 
@@ -227,3 +229,46 @@ This is an explainable research comparison, not an optimized strategy ensemble o
 A single local operator view now checks SQLite quick integrity, required schema tables, selected symbol/timeframe candle counts, latest closed-candle age, Stage 30 evidence-bundle count and Stage 38 collector health. Each symbol/timeframe is classified as MISSING, INSUFFICIENT_HISTORY, STALE or READY using explicit candle-count and freshness rules. The overall state distinguishes BLOCKED, NOT_READY, READY_WITH_WARNINGS and READY.
 
 READY means the selected local research dataset meets these technical checks; it is not an exchange-availability guarantee, regulatory approval, trading authorization or evidence that a strategy is profitable. Stage 30 bundle counts are not a substitute for the Stage 37 digest/temporal replay audit. The page is local and read-only.
+
+## Reliability and release acceptance
+
+VXNQR readiness is deliberately conservative and is not a trading-authorization state.
+
+### Stage 40 readiness states
+
+- `READY`: every requested symbol/timeframe pair has at least 205 fully closed candles within its freshness limit, the SQLite quick check succeeds, and collector telemetry is healthy.
+- `READY_WITH_WARNINGS`: candle coverage and freshness pass, but collector telemetry is degraded or unavailable.
+- `NOT_READY`: one or more requested pairs are missing, stale, or below the required closed-candle history.
+- `BLOCKED`: SQLite integrity check fails or a required storage table is missing.
+
+Only requested, recognized timeframes are evaluated. An empty or invalid request is not evidence that the whole market-data system is ready. The report is local diagnostics, not an exchange SLA, legal opinion, forecast, recommendation, or permission to trade.
+
+### Data-quality and clock semantics
+
+- Quality coverage counts only candles with `close_time <= report_time`.
+- Open/future candles and invalid close timestamps are reported separately, not silently counted as usable history.
+- A future-dated source observation is labeled `CLOCK_SKEW`, not fresh.
+- Collector telemetry with future observation or success timestamps is critical until the host clock and source timestamps are investigated.
+- A missing feed is reported as `NO_DATA`; it is not imputed as healthy.
+- SQLite `quick_check` is not a backup, restore, or disaster-recovery test.
+
+### Immutable evidence semantics
+
+- Stage 30 evidence is keyed by symbol, timeframe, and source candle close time.
+- The first evidence capture for that key is immutable. A later collection for the same candle returns the digest of the stored record; it does not pretend that a changed auxiliary-data payload replaced it.
+- Stage 37 replay validates stored payload and section digests, schema consistency, and capture-time constraints. It does not recreate exchange state or rerun every dashboard calculation.
+- Malformed evidence must produce an explicit integrity finding rather than crash the audit.
+
+### Release acceptance checklist
+
+A release candidate is not complete until all applicable items are evidenced:
+
+1. GitHub Actions passes on both Windows and Ubuntu using the same Python version, dependency installation, `pip check`, unit tests, and compile check.
+2. The operator runs the same checks on the intended Windows installation.
+3. The dashboard is opened locally and BTCUSDT/ETHUSDT charts plus Operational Intelligence, Strategy Evidence Matrix, System Readiness, and Stage 37 replay are inspected.
+4. The collector runs long enough to generate fresh, timestamped observations; source freshness and missing-feed states are reviewed.
+5. A local backup and restore procedure for the SQLite database is tested separately from `quick_check`.
+6. Security and legal/regulatory reviews are completed before any use beyond permitted public-data visualization.
+
+CI success does not prove local Windows acceptance, exchange completeness, predictive performance, legal compliance, or production availability. Live trading, account authentication, and order execution remain disabled by design.
+
