@@ -20,6 +20,7 @@ from vxnqr.validation import evaluate_anomaly_history
 from vxnqr.unified_intelligence import build_market_intelligence_matrix
 from vxnqr.order_flow import analyze_taker_flow, analyze_order_book, summarize_liquidations
 from vxnqr.transmission import analyze_market_transmission
+from vxnqr.scenario_intelligence import build_conditional_scenarios
 from vxnqr.exchange import PublicFuturesClient
 from vxnqr.indicators import add_indicators
 from vxnqr.intelligence import analyze_multi_timeframe, analyze_timeframe
@@ -30,7 +31,7 @@ from vxnqr.universe import select_usdt_perpetuals
 
 st.set_page_config(page_title="VXNQR Crypto Intelligence", page_icon="📡", layout="wide")
 st.title("VXNQR :: Crypto Intelligence Engine")
-st.caption("Stages 2–10 — unified descriptive market intelligence • public data only • read-only")
+st.caption("Stages 2–12 — unified scenario-based market intelligence • public data only • read-only")
 
 @st.cache_data(ttl=300, show_spinner=False)
 def discover_dashboard_universe():
@@ -380,6 +381,72 @@ else:
 st.caption(
     "Correlation and beta are rolling historical estimates and can change abruptly. Relative return is measured over "
     "the latest 24 closed 1h bars on aligned observations; the universe is liquidity-filtered, not the entire crypto market."
+)
+
+st.subheader("Stage 12 — Predictive Market Structure & Scenario Intelligence")
+st.caption(
+    "Conditional pathways built from closed-candle structure, ATR-normalized breakout levels, regime and confluence. "
+    "No scenario has an assigned probability. Trigger levels describe conditions to monitor—not entries or instructions."
+)
+scenario_rows = []
+scenario_details = {}
+for scenario_symbol in universe_choices:
+    scenario_result = build_conditional_scenarios(
+        scan_1h.get(scenario_symbol, pd.DataFrame()),
+        symbol=scenario_symbol,
+        regime=regime_by_symbol.get(scenario_symbol),
+        confluence=confluence_by_symbol.get(scenario_symbol),
+        anomaly=anomaly_by_symbol.get(scenario_symbol),
+    )
+    scenario_details[scenario_symbol] = scenario_result
+    if scenario_result["state"] != "READY":
+        scenario_rows.append({
+            "Symbol": scenario_symbol, "Context alignment": "INSUFFICIENT_DATA",
+            "Risk context": "UNKNOWN", "Upside path": "INSUFFICIENT_DATA",
+            "Downside path": "INSUFFICIENT_DATA", "Range path": "INSUFFICIENT_DATA",
+            "ATR percentile": None,
+        })
+        continue
+    states = {item["scenario"]: item["status"] for item in scenario_result["scenarios"]}
+    scenario_rows.append({
+        "Symbol": scenario_symbol, "Context alignment": scenario_result["context_alignment"],
+        "Risk context": scenario_result["risk_context"],
+        "Upside path": states["UPSIDE_RANGE_EXPANSION"],
+        "Downside path": states["DOWNSIDE_RANGE_EXPANSION"],
+        "Range path": states["RANGE_AUCTION_CONTINUATION"],
+        "Volatility expansion": states["VOLATILITY_EXPANSION_RISK"],
+        "Last close": scenario_result["current_price"], "ATR": scenario_result["atr"],
+        "ATR percentile": scenario_result["atr_percentile"],
+    })
+if scenario_rows:
+    st.dataframe(pd.DataFrame(scenario_rows), width="stretch", hide_index=True)
+    with st.expander("Stage 12 — conditional scenario evidence ledger", expanded=False):
+        for scenario_symbol, result in scenario_details.items():
+            st.markdown(f"**{scenario_symbol} — {result['state']}**")
+            if result["state"] != "READY":
+                st.info("Insufficient closed-candle history for conditional scenarios.")
+                continue
+            st.caption(
+                f"Context: {result['context_alignment']} · Risk: {result['risk_context']} · "
+                f"Last close: {result['current_price']:.8g} · ATR: {result['atr']:.8g}"
+            )
+            for item in result["scenarios"]:
+                st.write(
+                    f"**{item['scenario']} — {item['status']}** · {item['condition']}"
+                )
+                st.write(
+                    f"Trigger: {item['trigger'] if item['trigger'] is not None else 'Not applicable'} · "
+                    f"Invalidation: {item['invalidation'] if item['invalidation'] is not None else 'Not applicable'} · "
+                    f"Reference levels: {item['objective_1']} / {item['objective_2']}"
+                )
+                st.caption(item["evidence"])
+            with st.expander(f"{scenario_symbol} — full scenario context", expanded=False):
+                for line in result["evidence"]:
+                    st.write("• " + line)
+                st.warning(result["disclaimer"])
+st.caption(
+    "A triggered condition is not a forecast or a trade signal. Breakouts can fail, levels can gap, and scenario "
+    "paths are conditional descriptions. Historical outcomes are not guarantees of future behavior."
 )
 
 st.subheader("Stage 8 — regime-aware intelligence")
