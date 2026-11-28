@@ -60,3 +60,19 @@ class PublicFuturesClient:
         """Return the current public futures open-interest snapshot."""
         return await self.get("/fapi/v1/openInterest", {"symbol": symbol})
 
+    async def funding_rate_history(self, symbol, limit=500):
+        """Return recent public funding-rate records (maximum 1000)."""
+        return await self.get(
+            "/fapi/v1/fundingRate", {"symbol": symbol, "limit": min(max(int(limit), 1), 1000)}
+        )
+
+    async def open_interest_history(self, symbol, period="1h", limit=500):
+        """Return public open-interest statistics; Binance exposes only the latest month."""
+        allowed = {"5m", "15m", "30m", "1h", "2h", "4h", "6h", "12h", "1d"}
+        if period not in allowed:
+            raise ValueError(f"Unsupported open-interest period: {period}")
+        return await self.get(
+            "/futures/data/openInterestHist",
+            {"symbol": symbol, "period": period, "limit": min(max(int(limit), 1), 500)},
+        )
+
