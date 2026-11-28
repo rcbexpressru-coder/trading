@@ -74,7 +74,7 @@ def evaluate_shadow_outcomes(observations: pd.DataFrame, candles: pd.DataFrame, 
             position = int(times.searchsorted(target, side="left"))
             value = None
             if position < len(bars):
-                value = (float(bars.iloc[position]["close"]) / anchor - 1) * 100
+                value = round((float(bars.iloc[position]["close"]) / anchor - 1) * 100, 10)
             row[f"forward_{int(horizon)}h_pct"] = value
         rows.append(row)
     return pd.DataFrame(rows)
