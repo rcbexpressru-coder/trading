@@ -126,9 +126,11 @@ def test_correlation_matrix_uses_aligned_closed_returns():
     b = 200 * (1 + returns).cumprod()
     c = 300 * (1 - returns).cumprod()
     def frame(values):
+        aligned_times = times[-len(values):]
         return pd.DataFrame({
-            "open_time": times, "close_time": times + pd.Timedelta(minutes=59),
-            "close": values,
+            "open_time": aligned_times,
+            "close_time": aligned_times + pd.Timedelta(minutes=59),
+            "close": values.to_numpy(),
         })
     matrix = calculate_correlation_matrix(
         {"A": frame(a), "B": frame(b), "C": frame(c), "NEW": frame(a.iloc[-20:])}, lookback=70, min_observations=30
