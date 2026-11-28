@@ -1,6 +1,7 @@
 import argparse
 import asyncio
 import logging
+import time
 
 from .config import SETTINGS
 from .exchange import PublicFuturesClient
@@ -11,7 +12,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger("vxnqr")
 
 
-async def collect_once(symbols=None, timeframes=None):
+async def collect_once(symbols=None, timeframes=None, include_historical=True):
     timeframes = timeframes or SETTINGS.timeframes
     store = MarketStore(SETTINGS.db_path)
     async with PublicFuturesClient(SETTINGS.base_url, SETTINGS.http_timeout) as api:
@@ -43,30 +44,35 @@ async def collect_once(symbols=None, timeframes=None):
                 log.info("%s mark/funding/depth/open-interest snapshot stored", symbol)
             except Exception:
                 log.exception("Snapshot fetch failed: %s", symbol)
-            try:
-                funding, oi_history = await asyncio.gather(
-                    api.funding_rate_history(symbol, limit=500),
-                    api.open_interest_history(symbol, period="1h", limit=500),
-                    return_exceptions=True,
-                )
-                if isinstance(funding, Exception):
-                    log.warning("%s funding history unavailable: %s", symbol, funding)
-                else:
-                    store.save_funding_rates(funding)
-                    log.info("%s stored %d funding observations", symbol, len(funding))
-                if isinstance(oi_history, Exception):
-                    log.warning("%s open-interest history unavailable: %s", symbol, oi_history)
-                else:
-                    store.save_open_interest_history(oi_history, period="1h")
-                    log.info("%s stored %d hourly open-interest observations", symbol, len(oi_history))
-            except Exception:
-                log.exception("Historical futures data failed: %s", symbol)
+            if include_historical:
+                try:
+                    funding, oi_history = await asyncio.gather(
+                        api.funding_rate_history(symbol, limit=500),
+                        api.open_interest_history(symbol, period="1h", limit=500),
+                        return_exceptions=True,
+                    )
+                    if isinstance(funding, Exception):
+                        log.warning("%s funding history unavailable: %s", symbol, funding)
+                    else:
+                        store.save_funding_rates(funding)
+                        log.info("%s stored %d funding observations", symbol, len(funding))
+                    if isinstance(oi_history, Exception):
+                        log.warning("%s open-interest history unavailable: %s", symbol, oi_history)
+                    else:
+                        store.save_open_interest_history(oi_history, period="1h")
+                        log.info("%s stored %d hourly open-interest observations", symbol, len(oi_history))
+                except Exception:
+                    log.exception("Historical futures data failed: %s", symbol)
             await asyncio.sleep(.3)
 
 
 async def loop():
+    last_history_fetch = 0.0
     while True:
-        await collect_once()
+        history_due = time.monotonic() - last_history_fetch >= SETTINGS.history_refresh_seconds
+        await collect_once(include_historical=history_due)
+        if history_due:
+            last_history_fetch = time.monotonic()
         await asyncio.sleep(SETTINGS.poll_seconds)
 
 
