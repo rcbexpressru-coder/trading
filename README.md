@@ -64,13 +64,13 @@ The dashboard calculates and displays:
 - Confirmed swing highs/lows, HH/HL/LH/LL labels, and close-based BOS/CHoCH annotations
 - Multi-timeframe trend state from EMA alignment/slope, momentum from RSI/MACD, and relative volatility from ATR/price
 - Cross-timeframe alignment (bullish, bearish, neutral, mixed, or insufficient data)
-- Market-wide 1h/4h condition scanner for the discovered coin universe
+- Market-wide scanner with 24h relative-strength ranking, unusual 1h volume detection against the previous 20 closed candles, 1h/4h trend context, and price/open-interest/funding observations
 - Latest funding rate, open-interest snapshot, mark/index prices, mark-index basis, and top-of-book spread snapshot
 - Historical funding-rate observations and hourly open-interest quantity/value charts, stored locally with duplicate-safe upserts
 
 Only fully closed candles are used for indicator and trend calculations. A timeframe with fewer than 205 usable candles is marked insufficient rather than assigned a misleading trend. Scores are descriptive summaries of indicator agreement; they are not probabilities, forecasts, trading recommendations, or instructions.
 
-Funding history is fetched from the public funding-rate endpoint; hourly open-interest statistics are limited by Binance to the most recent month. The collector refreshes recent records and upserts them into SQLite.
+Funding history is fetched from the public funding-rate endpoint; hourly open-interest statistics are limited by Binance to the most recent month. The collector refreshes recent records and upserts them into SQLite. Historical funding/open-interest endpoints are polled on a slower configurable cadence (30 minutes by default), while candle and current snapshot collection continues each cycle.
 
 ## Tests
 
