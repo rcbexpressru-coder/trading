@@ -74,3 +74,19 @@ def test_horizons_are_measured_from_the_closed_anchor_candle():
     ])
     result = evaluate_anomaly_history(events, {"ETHUSDT": candles}, horizons=(1,))
     assert result["details"].iloc[0]["forward_1h_pct"] is None
+
+def test_legacy_event_with_future_candle_timestamp_is_reanchored_to_first_seen():
+    now = pd.Timestamp.now(tz="UTC").floor("h")
+    candles = _candles(
+        [now - pd.Timedelta(hours=2), now - pd.Timedelta(hours=1), now, now + pd.Timedelta(hours=1)],
+        [100.0, 100.0, 105.0, 200.0],
+    )
+    events = pd.DataFrame([
+        {"symbol": "BTCUSDT", "source_time": (now + pd.Timedelta(hours=1)).isoformat(),
+         "level": "HIGH", "score": 70, "coverage": 4, "components": [],
+         "first_seen_at": now.isoformat(), "last_seen_at": now.isoformat()}
+    ])
+    result = evaluate_anomaly_history(events, {"BTCUSDT": candles}, horizons=(1,))
+    row = result["details"].iloc[0]
+    assert row["source_time"] == now
+    assert row["forward_1h_pct"] is None

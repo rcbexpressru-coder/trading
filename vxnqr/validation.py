@@ -38,6 +38,16 @@ def evaluate_anomaly_history(events, candle_map, horizons=(1, 4, 24)):
         if candles.empty:
             continue
 
+        # Older persisted alerts may have been timestamped with the exchange's
+        # still-forming candle close_time. Re-anchor those records to the last
+        # candle that had actually closed when the alert was first observed.
+        first_seen = pd.to_datetime(event.get("first_seen_at"), utc=True, errors="coerce")
+        if pd.notna(first_seen) and source_time > first_seen:
+            eligible_at_observation = candles.loc[candles["close_time"] <= first_seen]
+            if eligible_at_observation.empty:
+                continue
+            source_time = eligible_at_observation.iloc[-1]["close_time"]
+
         close_times = candles["close_time"]
         anchor_pos = int(close_times.searchsorted(source_time, side="right")) - 1
         if anchor_pos < 0:
