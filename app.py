@@ -19,6 +19,7 @@ from vxnqr.regime import classify_market_regime, evaluate_regime_conditioned_his
 from vxnqr.validation import evaluate_anomaly_history
 from vxnqr.unified_intelligence import build_market_intelligence_matrix
 from vxnqr.order_flow import analyze_taker_flow, analyze_order_book, summarize_liquidations
+from vxnqr.transmission import analyze_market_transmission
 from vxnqr.exchange import PublicFuturesClient
 from vxnqr.indicators import add_indicators
 from vxnqr.intelligence import analyze_multi_timeframe, analyze_timeframe
@@ -356,6 +357,29 @@ st.caption(
     "Interpretation guardrails: positive taker delta means more buyer-initiated volume in the selected closed candles; "
     "positive book imbalance means more quoted bid notional at capture time; SELL force orders are classified as long "
     "closures and BUY force orders as short closures. These measurements can diverge and can change rapidly."
+)
+
+st.subheader("Stage 11 — Cross-Asset Transmission & Rotation Radar")
+st.caption(
+    "Measures rolling co-movement with BTC, historical beta and 24-hour relative performance across the tracked universe. "
+    "This is a dependency/rotation diagnostic—not a measure of actual capital flows, causation or predictive leadership."
+)
+transmission_frame, transmission_summary = analyze_market_transmission(
+    scan_1h, benchmark="BTCUSDT", lookback=72, return_bars=24, min_observations=30
+)
+if transmission_summary["state"] != "READY":
+    st.info("BTC benchmark history is not yet sufficient for cross-asset transmission analysis.")
+else:
+    tc1, tc2, tc3, tc4 = st.columns(4)
+    tc1.metric("Eligible assets", transmission_summary["eligible"])
+    tc2.metric("High BTC correlation", transmission_summary["high_correlation"])
+    tc3.metric("Relative divergence", transmission_summary["divergent"])
+    tc4.metric("Negative correlation", transmission_summary["negative_correlation"])
+    if not transmission_frame.empty:
+        st.dataframe(transmission_frame, width="stretch", hide_index=True)
+st.caption(
+    "Correlation and beta are rolling historical estimates and can change abruptly. Relative return is measured over "
+    "the latest 24 closed 1h bars on aligned observations; the universe is liquidity-filtered, not the entire crypto market."
 )
 
 st.subheader("Stage 8 — regime-aware intelligence")
