@@ -88,3 +88,10 @@ GitHub Actions runs the same tests and compile check on pushes to the Stage 2 br
 ### Explainable anomaly monitor
 
 The scanner adds a heuristic attention score from unusual 1h volume (up to 35 points), high volatility percentile (30), quoted-spread stress (up to 25), and large 24h open-interest change (10). At least two primary inputs must be available before an alert level is assigned. Every non-zero component includes its evidence. Scores are not probabilities, forecasts, trading signals, or recommendations; thresholds are initial descriptive heuristics that require historical validation.
+
+
+### Complete anomaly detection and event history
+
+The scanner evaluates five evidence families: unusual 1h volume versus the previous 20 closed candles; ATR/close volatility percentile versus the same symbol's recent history; latest funding settlement versus the previous 20 settlement observations using median and median absolute deviation (MAD); hourly open-interest change; and best quoted bid/ask spread plus top-of-book snapshot quality. Funding thresholds use minimum absolute-change floors of 0.5 bps for elevated and 1.0 bps for spike classification.
+
+The composite score is a capped heuristic from 0 to 100. Component points and plain-language evidence are shown for each contribution. At least two of the four primary inputs (volume, volatility, liquidity, funding) must be available before an alert level is assigned. Open interest is supplemental evidence. Alert events are persisted in SQLite by symbol and source-candle timestamp, with first/last observed times and active/resolved state. Historical events remain available after resolution. Scores are not calibrated probabilities, forecasts, or trading recommendations; thresholds require prospective and out-of-sample validation.

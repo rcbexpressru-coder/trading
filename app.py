@@ -12,7 +12,7 @@ from vxnqr.anomaly import assess_market_anomaly
 from vxnqr.exchange import PublicFuturesClient
 from vxnqr.indicators import add_indicators
 from vxnqr.intelligence import analyze_multi_timeframe, analyze_timeframe
-from vxnqr.market_intelligence import analyze_futures_positioning, analyze_liquidity, analyze_volatility, analyze_volume_activity, calculate_correlation_matrix, detect_market_regime, relative_strength, summarize_market_breadth
+from vxnqr.market_intelligence import analyze_funding_activity, analyze_futures_positioning, analyze_liquidity, analyze_volatility, analyze_volume_activity, calculate_correlation_matrix, detect_market_regime, relative_strength, summarize_market_breadth
 from vxnqr.market_structure import add_market_structure
 from vxnqr.storage import MarketStore
 from vxnqr.universe import select_usdt_perpetuals
@@ -99,6 +99,7 @@ st.caption(
 )
 scan_rows = []
 scan_1h = {}
+anomaly_records = []
 for scan_symbol in universe_choices:
     one_hour_candles = store.candles(scan_symbol, "1h", 500)
     scan_1h[scan_symbol] = one_hour_candles
@@ -116,7 +117,12 @@ for scan_symbol in universe_choices:
         scan_1h[scan_symbol], oi_history, snapshot.get("funding_rate"), lookback=24
     )
     liquidity = analyze_liquidity(snapshot)
-    anomaly = assess_market_anomaly(volume, volatility, liquidity, positioning)
+    funding_history = store.funding_history(scan_symbol, limit=100)
+    funding_activity = analyze_funding_activity(funding_history, lookback=20, min_observations=8)
+    anomaly = assess_market_anomaly(volume, volatility, liquidity, positioning, funding_activity)
+    latest_closed = one_hour_candles.iloc[-1]["close_time"] if not one_hour_candles.empty else datetime.now(timezone.utc).isoformat()
+    if anomaly["level"] in {"WATCH", "ELEVATED", "HIGH"}:
+        anomaly_records.append({"symbol": scan_symbol, "source_time": latest_closed, "result": anomaly})
     scores = [value for value in (one_hour["score"], four_hour["score"]) if value is not None]
     rs = relative.get(scan_symbol, {})
     scan_rows.append({
@@ -140,9 +146,12 @@ for scan_symbol in universe_choices:
         "OI 24h change %": positioning["open_interest_change_pct"],
         "Price/OI context": positioning["participation"],
         "Funding bias": positioning["funding_bias"],
+        "Funding anomaly": funding_activity["state"],
+        "Funding change bps": funding_activity["change_bps"],
         "Anomaly level": anomaly["level"],
         "Anomaly score": anomaly["score"],
         "Anomaly explanation": anomaly["explanation"],
+        "Anomaly coverage": str(anomaly["coverage"]) + "/" + str(anomaly["coverage_total"]),
         "1h volatility": one_hour["volatility"],
         "4h volatility": four_hour["volatility"],
         "Condition score": round(sum(scores) / len(scores), 1) if len(scores) == 2 else None,
@@ -152,14 +161,33 @@ scan_frame = pd.DataFrame(scan_rows)
 if not scan_frame.empty:
     scan_frame = scan_frame.sort_values("Strength rank", ascending=True, na_position="last")
     st.dataframe(scan_frame, width="stretch", hide_index=True)
+    store.sync_anomaly_events(anomaly_records, universe_choices)
     st.subheader("Explainable market anomaly monitor")
-    st.caption("Combines unusual volume, historically high volatility, quoted-spread stress and large open-interest changes. Scores are heuristic attention markers—not probabilities, forecasts or trade signals.")
-    alerts = scan_frame[scan_frame["Anomaly level"].isin(["WATCH", "ELEVATED", "HIGH"])].copy()
-    if alerts.empty:
-        st.info("No multi-input anomaly alerts meet the current attention thresholds.")
+    st.caption(
+        "Combines unusual volume, ATR-based volatility, funding-rate deviations, quoted-spread stress "
+        "and open-interest changes. Scores are heuristic attention markers—not probabilities or forecasts. "
+        "Funding is compared with the previous 20 settlement observations using a robust median/MAD baseline."
+    )
+    active_events = store.anomaly_events(limit=200, active_only=True)
+    if active_events.empty:
+        st.info("No active multi-input anomaly alerts. Missing inputs remain marked as insufficient data.")
     else:
-        alerts = alerts.sort_values("Anomaly score", ascending=False)
-        st.dataframe(alerts[["Symbol", "Anomaly level", "Anomaly score", "Anomaly explanation"]], width="stretch", hide_index=True)
+        active_view = active_events[["symbol", "level", "score", "coverage", "explanation", "last_seen_at"]].copy()
+        active_view.columns = ["Symbol", "Level", "Score", "Input coverage", "Evidence", "Last observed (UTC)"]
+        st.dataframe(active_view, width="stretch", hide_index=True)
+        with st.expander("Alert evidence details", expanded=False):
+            for _, event in active_events.iterrows():
+                st.markdown("**" + str(event["symbol"]) + " — " + str(event["level"]) + " (" + str(event["score"]) + "/100)**")
+                for component in event["components"]:
+                    st.write(component["name"] + ": " + component["evidence"] + " (+" + str(component["points"]) + ")")
+    with st.expander("Historical anomaly events", expanded=False):
+        history = store.anomaly_events(limit=200, active_only=False)
+        if history.empty:
+            st.info("No anomaly events have been recorded yet.")
+        else:
+            history_view = history[["symbol", "source_time", "level", "score", "coverage", "active", "explanation"]].copy()
+            history_view.columns = ["Symbol", "Source candle (UTC)", "Level", "Score", "Coverage", "Active", "Evidence"]
+            st.dataframe(history_view, width="stretch", hide_index=True)
 else:
     st.info("No eligible contracts were discovered.")
 
