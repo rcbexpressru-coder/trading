@@ -5,6 +5,7 @@ import pandas as pd
 COLUMNS = ["open_time","open","high","low","close","volume","close_time",
            "quote_volume","trade_count","taker_buy_base","taker_buy_quote","ignore"]
 
+
 class PublicFuturesClient:
     """Read-only public data client; intentionally has no account/order methods."""
     def __init__(self, base_url, timeout=15):
@@ -34,6 +35,14 @@ class PublicFuturesClient:
                     raise
                 await asyncio.sleep(1.5 ** attempt)
         raise RuntimeError(f"Request failed: {path}")
+
+    async def exchange_info(self):
+        """Return public exchange metadata used to filter eligible contracts."""
+        return await self.get("/fapi/v1/exchangeInfo")
+
+    async def ticker_24h(self):
+        """Return public 24-hour ticker statistics for all futures symbols."""
+        return await self.get("/fapi/v1/ticker/24hr")
 
     async def klines(self, symbol, interval, limit=300):
         raw = await self.get("/fapi/v1/klines",
@@ -75,4 +84,3 @@ class PublicFuturesClient:
             "/futures/data/openInterestHist",
             {"symbol": symbol, "period": period, "limit": min(max(int(limit), 1), 500)},
         )
-
