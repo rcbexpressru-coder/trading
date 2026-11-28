@@ -12,7 +12,8 @@ CREATE TABLE IF NOT EXISTS candles (
 CREATE TABLE IF NOT EXISTS snapshots (
  id INTEGER PRIMARY KEY AUTOINCREMENT, symbol TEXT, captured_at TEXT,
  mark_price REAL, index_price REAL, funding_rate REAL,
- best_bid REAL, best_ask REAL, bid_qty REAL, ask_qty REAL);
+ best_bid REAL, best_ask REAL, bid_qty REAL, ask_qty REAL,
+ open_interest REAL, basis_bps REAL);
 """
 
 class MarketStore:
@@ -21,6 +22,11 @@ class MarketStore:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as c:
             c.executescript(SCHEMA)
+            existing = {row[1] for row in c.execute("PRAGMA table_info(snapshots)")}
+            if "open_interest" not in existing:
+                c.execute("ALTER TABLE snapshots ADD COLUMN open_interest REAL")
+            if "basis_bps" not in existing:
+                c.execute("ALTER TABLE snapshots ADD COLUMN basis_bps REAL")
 
     def connect(self):
         return sqlite3.connect(self.path, timeout=20)
@@ -39,15 +45,18 @@ class MarketStore:
         with self.connect() as c:
             c.executemany(sql, rows)
 
-    def save_snapshot(self, symbol, premium, depth):
+    def save_snapshot(self, symbol, premium, depth, open_interest=None):
         bids, asks = depth.get("bids", []), depth.get("asks", [])
         bid = max(((float(p),float(q)) for p,q in bids), default=(None,None))
         ask = min(((float(p),float(q)) for p,q in asks), default=(None,None))
-        vals = (symbol, datetime.now(timezone.utc).isoformat(),
-                float(premium["markPrice"]), float(premium["indexPrice"]),
-                float(premium["lastFundingRate"]), bid[0], ask[0], bid[1], ask[1])
+        mark = float(premium["markPrice"])
+        index = float(premium["indexPrice"])
+        oi = float(open_interest["openInterest"]) if open_interest is not None else None
+        basis_bps = ((mark - index) / index * 10000) if index else None
+        vals = (symbol, datetime.now(timezone.utc).isoformat(), mark, index,
+                float(premium["lastFundingRate"]), bid[0], ask[0], bid[1], ask[1], oi, basis_bps)
         with self.connect() as c:
-            c.execute("INSERT INTO snapshots(symbol,captured_at,mark_price,index_price,funding_rate,best_bid,best_ask,bid_qty,ask_qty) VALUES(?,?,?,?,?,?,?,?,?)", vals)
+            c.execute("INSERT INTO snapshots(symbol,captured_at,mark_price,index_price,funding_rate,best_bid,best_ask,bid_qty,ask_qty,open_interest,basis_bps) VALUES(?,?,?,?,?,?,?,?,?,?,?)", vals)
 
     def candles(self, symbol, timeframe, limit=300):
         with self.connect() as c:
