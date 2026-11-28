@@ -15,7 +15,7 @@ def classify_market_regime(
     """Classify trend, range, volatility and stress context from closed 1h bars."""
     base = detect_market_regime(candles, period=14)
     volatility = analyze_volatility_clustering(candles)
-    if base["regime"] == "INSUFFICIENT_DATA":
+    if base["regime"] == "INSUFFICIENT_DATA" or volatility["state"] == "INSUFFICIENT_DATA":
         return {
             "state": "INSUFFICIENT_DATA", "trend_state": "UNKNOWN",
             "volatility_state": volatility["state"], "adx": base.get("adx"),

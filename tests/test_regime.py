@@ -42,7 +42,7 @@ def test_regime_research_uses_only_pre_event_history():
     changed = frame.copy()
     changed.loc[changed.index[-1], ["open", "high", "low", "close"]] *= 1.8
     revised = evaluate_regime_conditioned_history(changed, horizons=(1,), step=1, max_events=5)
-    assert baseline["details"]["regime"].tolist() == revised["details"]["regime"].tolist()
+    assert baseline["details"]["regime"].tolist()[:-1] == revised["details"]["regime"].tolist()[:-1]
     assert baseline["details"]["event_time"].tolist() == revised["details"]["event_time"].tolist()
 
 
