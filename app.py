@@ -9,6 +9,7 @@ from streamlit_autorefresh import st_autorefresh
 
 from vxnqr.config import SETTINGS
 from vxnqr.anomaly import assess_market_anomaly
+from vxnqr.validation import evaluate_anomaly_history
 from vxnqr.exchange import PublicFuturesClient
 from vxnqr.indicators import add_indicators
 from vxnqr.intelligence import analyze_multi_timeframe, analyze_timeframe
@@ -193,6 +194,49 @@ if not scan_frame.empty:
             st.dataframe(history_view, width="stretch", hide_index=True)
 else:
     st.info("No eligible contracts were discovered.")
+
+
+st.subheader("Historical anomaly validation")
+st.caption(
+    "Descriptive, out-of-sample event review using only prices recorded after each alert timestamp. "
+    "Forward returns are measured from the last closed 1h candle at or before the event; "
+    "this is an evaluation view, not a forecast or a definition of a false positive."
+)
+validation_events = store.anomaly_events(limit=1000, active_only=False)
+validation_symbols = sorted(set(validation_events["symbol"])) if not validation_events.empty else []
+validation_candles = {symbol: store.candles(symbol, "1h", 1000) for symbol in validation_symbols}
+validation = evaluate_anomaly_history(validation_events, validation_candles)
+if validation["details"].empty:
+    st.info("No persisted anomaly events are available yet. The validation sample will grow as the collector records alerts.")
+else:
+    details = validation["details"]
+    v1, v2, v3, v4 = st.columns(4)
+    v1.metric("Recorded events", len(details))
+    v2.metric("Events with 1h outcome", int(details["forward_1h_pct"].notna().sum()))
+    v3.metric("Events with 4h outcome", int(details["forward_4h_pct"].notna().sum()))
+    v4.metric("Events with 24h outcome", int(details["forward_24h_pct"].notna().sum()))
+    if validation["summary"].empty:
+        st.info("Forward outcomes are not yet available; allow more 1h candles to accumulate after alert timestamps.")
+    else:
+        st.markdown("**Forward price movement by alert level**")
+        st.dataframe(validation["summary"], width="stretch", hide_index=True)
+    if not validation["components"].empty:
+        st.markdown("**Evidence frequency across recorded alerts**")
+        st.dataframe(validation["components"], width="stretch", hide_index=True)
+    st.markdown("**Event-level review**")
+    detail_view = details[[
+        "symbol", "source_time", "level", "score", "components_text",
+        "observed_duration_minutes", "forward_1h_pct", "forward_4h_pct", "forward_24h_pct"
+    ]].copy()
+    detail_view.columns = [
+        "Symbol", "Alert time (UTC)", "Level", "Score", "Evidence",
+        "Observed persistence (min)", "1h return %", "4h return %", "24h return %"
+    ]
+    st.dataframe(detail_view, width="stretch", hide_index=True)
+    st.caption(
+        "Positive/negative return shares are descriptive only. A move against the alert is not automatically a false positive; "
+        "an anomaly alert identifies unusual conditions, not a directional prediction. Outcomes missing future candles are excluded per horizon."
+    )
 
 st.subheader("Market breadth")
 st.caption(
