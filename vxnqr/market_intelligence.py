@@ -241,29 +241,65 @@ def detect_market_regime(candles: pd.DataFrame, period: int = 14) -> dict:
             "volatility_percentile": volatility["percentile"]}
 
 
-def analyze_liquidity(snapshot: dict | pd.Series | None) -> dict:
-    """Summarize quoted spread and displayed top-of-book notional; not executable depth."""
+def analyze_liquidity(snapshot: dict | pd.Series | None, history: pd.DataFrame | None = None) -> dict:
+    """Measure quoted spread and top-book notional, including deterioration versus own history."""
+    empty = {"state": "INSUFFICIENT_DATA", "spread_bps": None, "top_book_notional": None,
+             "spread_multiple": None, "depth_multiple": None, "deterioration": False}
     if snapshot is None:
         snapshot = {}
     if hasattr(snapshot, "to_dict"):
         snapshot = snapshot.to_dict()
     try:
-        bid = float(snapshot.get("best_bid"))
-        ask = float(snapshot.get("best_ask"))
+        bid, ask = float(snapshot.get("best_bid")), float(snapshot.get("best_ask"))
         mark = float(snapshot.get("mark_price"))
-        bid_qty = float(snapshot.get("bid_qty"))
-        ask_qty = float(snapshot.get("ask_qty"))
+        bid_qty, ask_qty = float(snapshot.get("bid_qty")), float(snapshot.get("ask_qty"))
     except (TypeError, ValueError):
-        return {"state": "INSUFFICIENT_DATA", "spread_bps": None, "top_book_notional": None}
+        return empty
     if not all(pd.notna(v) for v in (bid, ask, mark, bid_qty, ask_qty)):
-        return {"state": "INSUFFICIENT_DATA", "spread_bps": None, "top_book_notional": None}
+        return empty
     if min(bid, ask, mark) <= 0 or ask < bid or min(bid_qty, ask_qty) < 0:
-        return {"state": "INVALID_BOOK", "spread_bps": None, "top_book_notional": None}
+        return {**empty, "state": "INVALID_BOOK"}
     spread_bps = (ask - bid) / mark * 10000
     notional = bid * bid_qty + ask * ask_qty
-    state = "WIDE" if spread_bps >= 20 else "MODERATE" if spread_bps >= 5 else "TIGHT"
-    return {"state": state, "spread_bps": round(spread_bps, 2),
-            "top_book_notional": round(notional, 2)}
+    spread_multiple = depth_multiple = None
+    deteriorating = False
+    if history is not None and not history.empty:
+        prior = history.copy()
+        if "captured_at" in prior:
+            prior = prior.sort_values("captured_at")
+        required = {"best_bid", "best_ask", "mark_price", "bid_qty", "ask_qty"}
+        if required.issubset(prior.columns):
+            values = prior[list(required)].apply(pd.to_numeric, errors="coerce")
+            valid = (
+                (values["best_bid"] > 0) & (values["best_ask"] >= values["best_bid"])
+                & (values["mark_price"] > 0) & (values["bid_qty"] >= 0) & (values["ask_qty"] >= 0)
+            )
+            values = values.loc[valid].tail(50)
+            prior_spreads = ((values["best_ask"] - values["best_bid"]) / values["mark_price"] * 10000)
+            prior_depth = values["best_bid"] * values["bid_qty"] + values["best_ask"] * values["ask_qty"]
+            if len(prior_spreads) >= 10:
+                spread_median = float(prior_spreads.median())
+                depth_median = float(prior_depth.median())
+                spread_multiple = spread_bps / spread_median if spread_median > 0 else None
+                depth_multiple = notional / depth_median if depth_median > 0 else None
+                spread_widening = spread_bps >= max(5.0, spread_median + 2.0) and spread_multiple is not None and spread_multiple >= 2.0
+                depth_thinning = depth_multiple is not None and depth_multiple <= 0.5
+                deteriorating = bool(spread_widening or depth_thinning)
+    if spread_bps >= 20:
+        state = "WIDE"
+    elif deteriorating:
+        state = "DETERIORATING"
+    elif spread_bps >= 5:
+        state = "MODERATE"
+    else:
+        state = "TIGHT"
+    return {
+        "state": state, "spread_bps": round(spread_bps, 2),
+        "top_book_notional": round(notional, 2),
+        "spread_multiple": round(spread_multiple, 2) if spread_multiple is not None else None,
+        "depth_multiple": round(depth_multiple, 2) if depth_multiple is not None else None,
+        "deterioration": deteriorating,
+    }
 
 
 def calculate_correlation_matrix(

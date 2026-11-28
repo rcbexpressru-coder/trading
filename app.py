@@ -116,7 +116,8 @@ for scan_symbol in universe_choices:
     positioning = analyze_futures_positioning(
         scan_1h[scan_symbol], oi_history, snapshot.get("funding_rate"), lookback=24
     )
-    liquidity = analyze_liquidity(snapshot)
+    liquidity_history = store.snapshot_history(scan_symbol, limit=100)
+    liquidity = analyze_liquidity(snapshot, liquidity_history)
     funding_history = store.funding_history(scan_symbol, limit=100)
     funding_activity = analyze_funding_activity(funding_history, lookback=20, min_observations=8)
     anomaly = assess_market_anomaly(volume, volatility, liquidity, positioning, funding_activity)
@@ -143,6 +144,8 @@ for scan_symbol in universe_choices:
         "Spread bps": liquidity["spread_bps"],
         "Liquidity": liquidity["state"],
         "Top-book notional": liquidity["top_book_notional"],
+        "Spread vs median": liquidity["spread_multiple"],
+        "Depth vs median": liquidity["depth_multiple"],
         "OI 24h change %": positioning["open_interest_change_pct"],
         "Price/OI context": positioning["participation"],
         "Funding bias": positioning["funding_bias"],

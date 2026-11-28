@@ -176,3 +176,27 @@ def test_funding_activity_handles_zero_mad():
     result = analyze_funding_activity(history)
     assert result["state"] == "SPIKE"
     assert result["robust_z"] is None
+
+
+
+def test_liquidity_detects_spread_deterioration_vs_own_history():
+    history = pd.DataFrame({
+        "best_bid": [99.99] * 12, "best_ask": [100.01] * 12,
+        "mark_price": [100.0] * 12, "bid_qty": [10.0] * 12, "ask_qty": [10.0] * 12,
+    })
+    current = {"best_bid": 99.94, "best_ask": 100.06, "mark_price": 100.0, "bid_qty": 10, "ask_qty": 10}
+    result = analyze_liquidity(current, history)
+    assert result["state"] == "DETERIORATING"
+    assert result["deterioration"] is True
+    assert result["spread_multiple"] >= 2
+
+
+def test_liquidity_detects_top_book_depth_thinning():
+    history = pd.DataFrame({
+        "best_bid": [99.99] * 12, "best_ask": [100.01] * 12,
+        "mark_price": [100.0] * 12, "bid_qty": [10.0] * 12, "ask_qty": [10.0] * 12,
+    })
+    current = {"best_bid": 99.99, "best_ask": 100.01, "mark_price": 100.0, "bid_qty": 2, "ask_qty": 2}
+    result = analyze_liquidity(current, history)
+    assert result["state"] == "DETERIORATING"
+    assert result["depth_multiple"] <= 0.5

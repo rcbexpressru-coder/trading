@@ -160,6 +160,17 @@ class MarketStore:
             df["open_time"] = pd.to_datetime(df["open_time"], utc=True)
         return df
 
+
+    def snapshot_history(self, symbol, limit=100):
+        """Return recent raw public quote snapshots for historical liquidity comparisons."""
+        with self.connect() as c:
+            frame = pd.read_sql_query(
+                """SELECT * FROM (SELECT * FROM snapshots WHERE symbol=?
+                ORDER BY id DESC LIMIT ?) ORDER BY id""",
+                c, params=(symbol, int(limit)),
+            )
+        return frame
+
     def snapshots(self):
         with self.connect() as c:
             return pd.read_sql_query(
