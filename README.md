@@ -193,6 +193,8 @@ The later research modules add controls around the analytical lifecycle:
 - **Stage 35 — Multi-resolution outcome audit:** compare 1h scenario outcomes with finer 5m OHLC paths; gaps remain unresolved and same-5m-bar collisions remain ambiguous.
 - **Stage 36 — Portable research export:** package standard UTC OHLCV CSV files with a manifest and SHA-256 checksums. This is a portable research format, not a native Freqtrade data-directory archive.
 
+- **Stage 37 — End-to-end research replay:** audit a fixed Stage 30 evidence set for payload/section digest integrity, schema and source-time consistency, capture-after-close ordering, duplicate keys and declared source coverage. Produce a deterministic replay identity and downloadable JSON manifest. A verified replay confirms stored evidence integrity, not market-data truth or completeness; it does not regenerate every derived indicator or reconstruct an exchange-atomic state.
+
 ### Freqtrade interoperability and design references
 
 VXNQR borrows engineering principles from mature research/backtesting systems: fixed historical datasets, reproducible experiment artifacts, explicit cost assumptions, lower-timeframe detail checks, and look-ahead diagnostics. See the [Freqtrade project](https://github.com/freqtrade/freqtrade), its [backtesting documentation](https://www.freqtrade.io/en/stable/backtesting/), and [strategy customization documentation](https://www.freqtrade.io/en/stable/strategy-customization/). VXNQR does not import Freqtrade code or depend on its runtime.
