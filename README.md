@@ -51,7 +51,7 @@ The dashboard provides a market-wide scanner using stored 1h/4h data. Select sym
 No API key is used. Public endpoints include `/fapi/v1/exchangeInfo`, `/fapi/v1/ticker/24hr`, `/fapi/v1/klines`, `/fapi/v1/premiumIndex`, `/fapi/v1/depth`, `/fapi/v1/openInterest`, `/fapi/v1/fundingRate`, and `/futures/data/openInterestHist`.
 Official docs: https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api
 
-Latest candles can be incomplete; REST depth is a snapshot, not a synchronized order book. API availability and rate limits are controlled by the exchange. The collector uses public endpoints only and contains no account, order, or execution methods.
+Latest candles can be incomplete; REST depth is a snapshot, not a synchronized order book. Liquidity metrics use only the best bid/ask levels returned by the public depth snapshot, not the full executable order book; displayed notional can change or disappear and is not a fill guarantee. Spread labels are simple descriptive thresholds (tight below 5 bps, moderate 5–20 bps, wide at or above 20 bps). Volatility labels rank ATR/close against the same symbol's recent closed-candle history; regime labels use ADX (25 threshold) and that volatility percentile. API availability and rate limits are controlled by the exchange. The collector uses public endpoints only and contains no account, order, or execution methods.
 
 ## Stage 2 analytics
 
@@ -64,7 +64,7 @@ The dashboard calculates and displays:
 - Confirmed swing highs/lows, HH/HL/LH/LL labels, and close-based BOS/CHoCH annotations
 - Multi-timeframe trend state from EMA alignment/slope, momentum from RSI/MACD, and relative volatility from ATR/price
 - Cross-timeframe alignment (bullish, bearish, neutral, mixed, or insufficient data)
-- Market-wide scanner with 24h relative-strength ranking, unusual 1h volume detection against the previous 20 closed candles, 1h/4h trend context, and price/open-interest/funding observations
+- Market-wide scanner with 24h relative-strength ranking, unusual 1h volume detection against the previous 20 closed candles, ATR/price volatility percentile against each coin's own history, ADX-based trending/ranging regime context, quoted bid/ask spread and top-of-book notional, plus price/open-interest/funding observations
 - Latest funding rate, open-interest snapshot, mark/index prices, mark-index basis, and top-of-book spread snapshot
 - Historical funding-rate observations and hourly open-interest quantity/value charts, stored locally with duplicate-safe upserts
 
