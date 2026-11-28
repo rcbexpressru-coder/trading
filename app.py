@@ -11,6 +11,7 @@ from vxnqr.config import SETTINGS
 from vxnqr.exchange import PublicFuturesClient
 from vxnqr.indicators import add_indicators
 from vxnqr.intelligence import analyze_multi_timeframe, analyze_timeframe
+from vxnqr.market_intelligence import analyze_futures_positioning, analyze_volume_activity, relative_strength
 from vxnqr.market_structure import add_market_structure
 from vxnqr.storage import MarketStore
 from vxnqr.universe import select_usdt_perpetuals
@@ -92,20 +93,40 @@ else:
 
 st.subheader("Market-wide coin scanner")
 st.caption(
-    "Eligible, liquid USDT perpetuals discovered from public exchange metadata. "
-    "The scanner summarizes stored 1h/4h conditions; it does not predict returns or issue trade instructions."
+    "Liquidity-filtered USDT perpetuals ranked by 24h relative strength, with 1h/4h trend, volume anomalies, "
+    "funding and open-interest context. These are descriptive observations, not forecasts or trade instructions."
 )
 scan_rows = []
+scan_1h = {}
 for scan_symbol in universe_choices:
-    one_hour = analyze_timeframe(store.candles(scan_symbol, "1h", 500))
+    one_hour_candles = store.candles(scan_symbol, "1h", 500)
+    scan_1h[scan_symbol] = one_hour_candles
+relative = relative_strength(scan_1h, lookback=24)
+snapshot_by_symbol = snaps.set_index("symbol").to_dict("index") if not snaps.empty else {}
+for scan_symbol in universe_choices:
+    one_hour = analyze_timeframe(scan_1h[scan_symbol])
     four_hour = analyze_timeframe(store.candles(scan_symbol, "4h", 500))
+    volume = analyze_volume_activity(scan_1h[scan_symbol], lookback=20)
+    oi_history = store.open_interest_history(scan_symbol, period="1h", limit=500)
+    snapshot = snapshot_by_symbol.get(scan_symbol, {})
+    positioning = analyze_futures_positioning(
+        scan_1h[scan_symbol], oi_history, snapshot.get("funding_rate"), lookback=24
+    )
     scores = [value for value in (one_hour["score"], four_hour["score"]) if value is not None]
+    rs = relative.get(scan_symbol, {})
     scan_rows.append({
         "Symbol": scan_symbol,
+        "24h change %": rs.get("change_pct"),
+        "Strength rank": rs.get("rank"),
         "1h trend": one_hour["trend"],
         "4h trend": four_hour["trend"],
         "1h momentum": one_hour["momentum"],
         "4h momentum": four_hour["momentum"],
+        "Volume activity": volume["state"],
+        "Volume x median": volume["multiple"],
+        "OI 24h change %": positioning["open_interest_change_pct"],
+        "Price/OI context": positioning["participation"],
+        "Funding bias": positioning["funding_bias"],
         "1h volatility": one_hour["volatility"],
         "4h volatility": four_hour["volatility"],
         "Condition score": round(sum(scores) / len(scores), 1) if len(scores) == 2 else None,
@@ -113,8 +134,7 @@ for scan_symbol in universe_choices:
     })
 scan_frame = pd.DataFrame(scan_rows)
 if not scan_frame.empty:
-    scan_frame["_strength"] = scan_frame["Condition score"].abs()
-    scan_frame = scan_frame.sort_values("_strength", ascending=False, na_position="last").drop(columns="_strength")
+    scan_frame = scan_frame.sort_values("Strength rank", ascending=True, na_position="last")
     st.dataframe(scan_frame, width="stretch", hide_index=True)
 else:
     st.info("No eligible contracts were discovered.")
