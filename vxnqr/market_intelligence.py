@@ -261,7 +261,7 @@ def calculate_correlation_matrix(
         returns[symbol] = series.pct_change(fill_method=None).dropna().tail(lookback)
     if not returns:
         return pd.DataFrame()
-    aligned = pd.concat(returns.values(), axis=1, join="inner").dropna(how="all")
+    aligned = pd.concat(returns.values(), axis=1, join="outer").dropna(how="all")
     if aligned.empty:
         return pd.DataFrame(columns=list(returns))
     return aligned.corr(method="pearson", min_periods=min_observations)

@@ -131,7 +131,7 @@ def test_correlation_matrix_uses_aligned_closed_returns():
             "close": values,
         })
     matrix = calculate_correlation_matrix(
-        {"A": frame(a), "B": frame(b), "C": frame(c)}, lookback=70, min_observations=30
+        {"A": frame(a), "B": frame(b), "C": frame(c), "NEW": frame(a.iloc[-20:])}, lookback=70, min_observations=30
     )
     assert matrix.loc["A", "B"] > 0.99
     assert matrix.loc["A", "C"] < -0.99
