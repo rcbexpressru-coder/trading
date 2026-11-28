@@ -1,0 +1,57 @@
+import asyncio
+import aiohttp
+import pandas as pd
+
+COLUMNS = ["open_time","open","high","low","close","volume","close_time",
+           "quote_volume","trade_count","taker_buy_base","taker_buy_quote","ignore"]
+
+class PublicFuturesClient:
+    """Read-only public data client; intentionally has no account/order methods."""
+    def __init__(self, base_url, timeout=15):
+        self.base_url = base_url.rstrip("/")
+        self.timeout = aiohttp.ClientTimeout(total=timeout)
+        self.session = None
+
+    async def __aenter__(self):
+        self.session = aiohttp.ClientSession(timeout=self.timeout)
+        return self
+
+    async def __aexit__(self, *args):
+        if self.session:
+            await self.session.close()
+
+    async def get(self, path, params=None):
+        for attempt in range(4):
+            try:
+                async with self.session.get(self.base_url + path, params=params) as r:
+                    if r.status in (418, 429):
+                        await asyncio.sleep(min(int(r.headers.get("Retry-After", "2")), 30))
+                        continue
+                    r.raise_for_status()
+                    return await r.json()
+            except (aiohttp.ClientError, asyncio.TimeoutError):
+                if attempt == 3:
+                    raise
+                await asyncio.sleep(1.5 ** attempt)
+        raise RuntimeError(f"Request failed: {path}")
+
+    async def klines(self, symbol, interval, limit=300):
+        raw = await self.get("/fapi/v1/klines",
+                             {"symbol": symbol, "interval": interval, "limit": limit})
+        df = pd.DataFrame(raw, columns=COLUMNS)
+        if df.empty:
+            return df
+        df["open_time"] = pd.to_datetime(df["open_time"], unit="ms", utc=True)
+        df["close_time"] = pd.to_datetime(df["close_time"], unit="ms", utc=True)
+        for c in ["open","high","low","close","volume","quote_volume",
+                  "taker_buy_base","taker_buy_quote"]:
+            df[c] = pd.to_numeric(df[c], errors="coerce")
+        df["trade_count"] = pd.to_numeric(df["trade_count"], errors="coerce")
+        df["symbol"], df["timeframe"] = symbol, interval
+        return df.dropna(subset=["open","high","low","close","volume"])
+
+    async def premium(self, symbol):
+        return await self.get("/fapi/v1/premiumIndex", {"symbol": symbol})
+
+    async def depth(self, symbol):
+        return await self.get("/fapi/v1/depth", {"symbol": symbol, "limit": 20})
