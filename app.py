@@ -9,6 +9,7 @@ from streamlit_autorefresh import st_autorefresh
 
 from vxnqr.config import SETTINGS
 from vxnqr.anomaly import assess_market_anomaly
+from vxnqr.advanced_intelligence import analyze_cross_asset_relationships, analyze_volatility_clustering, summarize_market_stress
 from vxnqr.validation import evaluate_anomaly_history
 from vxnqr.exchange import PublicFuturesClient
 from vxnqr.indicators import add_indicators
@@ -101,6 +102,8 @@ st.caption(
 scan_rows = []
 scan_1h = {}
 anomaly_records = []
+anomaly_by_symbol = {}
+volatility_clusters = {}
 for scan_symbol in universe_choices:
     one_hour_candles = store.candles(scan_symbol, "1h", 500)
     scan_1h[scan_symbol] = one_hour_candles
@@ -122,6 +125,8 @@ for scan_symbol in universe_choices:
     funding_history = store.funding_history(scan_symbol, limit=100)
     funding_activity = analyze_funding_activity(funding_history, lookback=20, min_observations=8)
     anomaly = assess_market_anomaly(volume, volatility, liquidity, positioning, funding_activity)
+    anomaly_by_symbol[scan_symbol] = anomaly
+    volatility_clusters[scan_symbol] = analyze_volatility_clustering(scan_1h[scan_symbol])
     latest_closed = one_hour_candles.iloc[-1]["close_time"] if not one_hour_candles.empty else datetime.now(timezone.utc).isoformat()
     if anomaly["level"] in {"WATCH", "ELEVATED", "HIGH"}:
         anomaly_records.append({"symbol": scan_symbol, "source_time": latest_closed, "result": anomaly})
@@ -237,6 +242,60 @@ else:
         "Positive/negative return shares are descriptive only. A move against the alert is not automatically a false positive; "
         "an anomaly alert identifies unusual conditions, not a directional prediction. Outcomes missing future candles are excluded per horizon."
     )
+
+
+st.subheader("Stage 3 — advanced market intelligence")
+st.caption(
+    "Volatility clustering, benchmark-relative divergence and market-wide stress breadth. "
+    "All relationship comparisons use aligned closed 1h returns; outputs describe unusual conditions, not future direction."
+)
+stress = summarize_market_stress(anomaly_by_symbol, volatility_clusters)
+s1, s2, s3, s4 = st.columns(4)
+s1.metric("Market stress state", stress["state"])
+s2.metric("Anomalous symbols", f'{stress["anomalous"]}/{stress["eligible"]}' if stress["eligible"] else "—")
+s3.metric("Elevated severity", stress["high_severity"])
+s4.metric("Volatility expanding", stress["volatility_expanding"])
+if stress["affected_symbols"]:
+    st.write("Affected symbols: " + ", ".join(stress["affected_symbols"]))
+cluster_rows = []
+for cluster_symbol, cluster in volatility_clusters.items():
+    cluster_rows.append({
+        "Symbol": cluster_symbol,
+        "Volatility state": cluster["state"],
+        "Short volatility %": cluster["short_volatility_pct"],
+        "Baseline volatility %": cluster["baseline_volatility_pct"],
+        "Volatility ratio": cluster["volatility_ratio"],
+        "Historical percentile": cluster["historical_percentile"],
+        "EWMA volatility %": cluster["ewma_volatility_pct"],
+        "Abs-return autocorrelation": cluster["absolute_return_autocorrelation"],
+        "Baseline observations": cluster["observations"],
+    })
+cluster_frame = pd.DataFrame(cluster_rows)
+if not cluster_frame.empty:
+    st.markdown("**Volatility clustering and regime pressure**")
+    st.dataframe(cluster_frame, width="stretch", hide_index=True)
+else:
+    st.info("Volatility clustering requires a longer history of closed hourly candles.")
+relationships = analyze_cross_asset_relationships(
+    scan_1h, benchmark="BTCUSDT", lookback=24, baseline_window=120, min_observations=30
+)
+if relationships.empty:
+    st.info("Cross-asset divergence needs BTCUSDT plus sufficient common hourly history.")
+else:
+    st.markdown("**Cross-asset divergence versus BTCUSDT**")
+    st.dataframe(relationships, width="stretch", hide_index=True)
+    unusual = relationships[relationships["Relationship state"].isin(["DIVERGING", "CORRELATION_BREAK"])]
+    if not unusual.empty:
+        st.warning(
+            "Unusual benchmark relationships detected: "
+            + ", ".join(unusual["Symbol"].astype(str).tolist())
+            + ". Review the relative-move and correlation evidence above."
+        )
+st.caption(
+    "Volatility ratios compare recent short-window realized volatility with the longer baseline. "
+    "EWMA uses a 0.94 decay factor. Divergence z-scores use a robust median/MAD reference distribution. "
+    "These are descriptive statistical diagnostics, not calibrated probabilities."
+)
 
 st.subheader("Market breadth")
 st.caption(
