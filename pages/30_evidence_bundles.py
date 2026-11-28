@@ -9,13 +9,15 @@ store = MarketStore(SETTINGS.db_path)
 symbols = sorted(set(SETTINGS.symbols))
 selected = st.selectbox("Asset", symbols)
 records = store.intelligence_snapshots(selected, timeframe="1h", limit=5000)
+if not records.empty:
+    records = records.loc[records["schema_version"] == "stage30-evidence-v1"].reset_index(drop=True)
 if records.empty:
-    st.info("No evidence bundles yet. Update the collector to begin prospective capture.")
+    st.info("No Stage 30 evidence bundles yet. The collector begins this schema on the next distinct closed 1h candle; earlier Stage 29 snapshots remain immutable and are not overwritten.")
     st.stop()
 latest = records.iloc[0]
 payload = latest["payload"]
 a, b, c = st.columns(3)
-a.metric("Stored bundles", len(records))
+a.metric("Stage 30 bundles", len(records))
 b.metric("Evidence sections", payload.get("coverage", {}).get("section_count", 0))
 c.metric("Present sections", payload.get("coverage", {}).get("present_count", 0))
 st.dataframe(records[["symbol", "source_close_time", "captured_at", "schema_version", "payload_sha256"]], width="stretch", hide_index=True)
