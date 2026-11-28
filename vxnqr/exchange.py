@@ -55,3 +55,8 @@ class PublicFuturesClient:
 
     async def depth(self, symbol):
         return await self.get("/fapi/v1/depth", {"symbol": symbol, "limit": 20})
+
+    async def open_interest(self, symbol):
+        """Return the current public futures open-interest snapshot."""
+        return await self.get("/fapi/v1/openInterest", {"symbol": symbol})
+
