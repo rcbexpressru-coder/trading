@@ -116,7 +116,7 @@ def test_liquidity_handles_missing_or_invalid_book():
     })["state"] == "INVALID_BOOK"
 
 
-from vxnqr.market_intelligence import calculate_correlation_matrix, summarize_market_breadth
+from vxnqr.market_intelligence import analyze_funding_activity, calculate_correlation_matrix, summarize_market_breadth
 
 
 def test_correlation_matrix_uses_aligned_closed_returns():
@@ -155,3 +155,24 @@ def test_market_breadth_accounts_for_insufficient_symbols():
     assert result["symbols_eligible"] == 1
     assert result["counts"]["INSUFFICIENT_DATA"] == 1
     assert sum(result["counts"].values()) == 2
+
+
+
+def test_funding_activity_detects_settlement_shock():
+    history = pd.DataFrame({"funding_time": pd.date_range("2026-01-01", periods=12, freq="8h", tz="UTC"), "funding_rate": [0.0001] * 11 + [0.00035]})
+    result = analyze_funding_activity(history)
+    assert result["state"] == "SPIKE"
+    assert result["change_bps"] == 2.5
+    assert result["observations"] == 11
+
+
+def test_funding_activity_requires_minimum_baseline():
+    history = pd.DataFrame({"funding_time": pd.date_range("2026-01-01", periods=6, freq="8h", tz="UTC"), "funding_rate": [0.0001] * 6})
+    assert analyze_funding_activity(history)["state"] == "INSUFFICIENT_DATA"
+
+
+def test_funding_activity_handles_zero_mad():
+    history = pd.DataFrame({"funding_time": pd.date_range("2026-01-01", periods=10, freq="8h", tz="UTC"), "funding_rate": [0.0] * 9 + [0.0002]})
+    result = analyze_funding_activity(history)
+    assert result["state"] == "SPIKE"
+    assert result["robust_z"] is None

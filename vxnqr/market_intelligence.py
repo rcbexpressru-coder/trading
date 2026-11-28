@@ -48,6 +48,35 @@ def analyze_volume_activity(candles: pd.DataFrame, lookback: int = 20) -> dict:
             "volume": float(current)}
 
 
+
+def analyze_funding_activity(funding_history: pd.DataFrame, lookback: int = 20, min_observations: int = 8) -> dict:
+    """Detect latest funding-rate deviations against prior settlements using robust median/MAD."""
+    empty = {"state": "INSUFFICIENT_DATA", "current_rate": None, "baseline_median": None, "change_bps": None, "robust_z": None, "observations": 0}
+    if lookback < 5 or min_observations < 5 or min_observations > lookback:
+        raise ValueError("lookback must be >= 5 and min_observations between 5 and lookback")
+    if funding_history is None or funding_history.empty or "funding_rate" not in funding_history:
+        return empty
+    data = funding_history.copy()
+    if "funding_time" in data:
+        times = pd.to_datetime(data["funding_time"], utc=True, errors="coerce")
+        data = data.loc[times.notna()].copy()
+        data["_funding_time"] = times.loc[data.index]
+        data = data.sort_values("_funding_time")
+    rates = pd.to_numeric(data["funding_rate"], errors="coerce").dropna()
+    if len(rates) < min_observations + 1:
+        return {**empty, "observations": int(len(rates))}
+    baseline = rates.iloc[-lookback-1:-1].tail(lookback)
+    if len(baseline) < min_observations:
+        return {**empty, "observations": int(len(baseline))}
+    current, median = float(rates.iloc[-1]), float(baseline.median())
+    mad = float((baseline - median).abs().median())
+    delta, robust_sigma = current - median, 1.4826 * mad
+    robust_z = abs(delta) / robust_sigma if robust_sigma > 0 else (float("inf") if delta else 0.0)
+    delta_bps = abs(delta) * 10000
+    state = "SPIKE" if delta_bps >= max(1.0, 3.0 * robust_sigma * 10000) else "ELEVATED" if delta_bps >= max(0.5, 2.0 * robust_sigma * 10000) else "NORMAL"
+    return {"state": state, "current_rate": current, "baseline_median": median, "change_bps": round(delta * 10000, 3), "robust_z": round(robust_z, 2) if pd.notna(robust_z) and robust_z != float("inf") else None, "observations": int(len(baseline))}
+
+
 def relative_strength(candle_map: dict[str, pd.DataFrame], lookback: int = 24) -> dict:
     """Rank symbols by closed-candle percentage change over a common bar count."""
     if lookback < 1:
