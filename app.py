@@ -11,7 +11,7 @@ from vxnqr.config import SETTINGS
 from vxnqr.exchange import PublicFuturesClient
 from vxnqr.indicators import add_indicators
 from vxnqr.intelligence import analyze_multi_timeframe, analyze_timeframe
-from vxnqr.market_intelligence import analyze_futures_positioning, analyze_volume_activity, relative_strength
+from vxnqr.market_intelligence import (analyze_futures_positioning, analyze_liquidity, analyze_volatility,\n                                       analyze_volume_activity, detect_market_regime, relative_strength)
 from vxnqr.market_structure import add_market_structure
 from vxnqr.storage import MarketStore
 from vxnqr.universe import select_usdt_perpetuals
@@ -93,8 +93,8 @@ else:
 
 st.subheader("Market-wide coin scanner")
 st.caption(
-    "Liquidity-filtered USDT perpetuals ranked by 24h relative strength, with 1h/4h trend, volume anomalies, "
-    "funding and open-interest context. These are descriptive observations, not forecasts or trade instructions."
+    "Liquidity-filtered USDT perpetuals ranked by 24h relative strength, with unusual volume, volatility percentiles, "
+    "ADX-based regimes, quoted spread/depth, funding and open-interest context. Descriptive only—not trade instructions."
 )
 scan_rows = []
 scan_1h = {}
@@ -107,11 +107,14 @@ for scan_symbol in universe_choices:
     one_hour = analyze_timeframe(scan_1h[scan_symbol])
     four_hour = analyze_timeframe(store.candles(scan_symbol, "4h", 500))
     volume = analyze_volume_activity(scan_1h[scan_symbol], lookback=20)
+    volatility = analyze_volatility(scan_1h[scan_symbol], period=14, lookback=100)
+    regime = detect_market_regime(scan_1h[scan_symbol], period=14)
     oi_history = store.open_interest_history(scan_symbol, period="1h", limit=500)
     snapshot = snapshot_by_symbol.get(scan_symbol, {})
     positioning = analyze_futures_positioning(
         scan_1h[scan_symbol], oi_history, snapshot.get("funding_rate"), lookback=24
     )
+    liquidity = analyze_liquidity(snapshot)
     scores = [value for value in (one_hour["score"], four_hour["score"]) if value is not None]
     rs = relative.get(scan_symbol, {})
     scan_rows.append({
@@ -124,6 +127,14 @@ for scan_symbol in universe_choices:
         "4h momentum": four_hour["momentum"],
         "Volume activity": volume["state"],
         "Volume x median": volume["multiple"],
+        "Volatility": volatility["state"],
+        "NATR %": volatility["natr_pct"],
+        "Volatility percentile": volatility["percentile"],
+        "Market regime": regime["regime"],
+        "ADX": regime["adx"],
+        "Spread bps": liquidity["spread_bps"],
+        "Liquidity": liquidity["state"],
+        "Top-book notional": liquidity["top_book_notional"],
         "OI 24h change %": positioning["open_interest_change_pct"],
         "Price/OI context": positioning["participation"],
         "Funding bias": positioning["funding_bias"],
