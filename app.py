@@ -13,6 +13,7 @@ from vxnqr.advanced_intelligence import analyze_cross_asset_relationships, analy
 from vxnqr.adaptive_intelligence import analyze_adaptive_volume
 from vxnqr.price_action import calculate_fibonacci_levels, detect_candlestick_patterns
 from vxnqr.auction_intelligence import calculate_rolling_vwap, calculate_volume_profile, identify_price_zones
+from vxnqr.confluence import analyze_confluence
 from vxnqr.validation import evaluate_anomaly_history
 from vxnqr.exchange import PublicFuturesClient
 from vxnqr.indicators import add_indicators
@@ -107,6 +108,7 @@ scan_1h = {}
 anomaly_records = []
 anomaly_by_symbol = {}
 volatility_clusters = {}
+confluence_by_symbol = {}
 for scan_symbol in universe_choices:
     one_hour_candles = store.candles(scan_symbol, "1h", 500)
     scan_1h[scan_symbol] = one_hour_candles
@@ -131,6 +133,11 @@ for scan_symbol in universe_choices:
     anomaly = assess_market_anomaly(volume, volatility, liquidity, positioning, funding_activity)
     anomaly_by_symbol[scan_symbol] = anomaly
     volatility_clusters[scan_symbol] = analyze_volatility_clustering(scan_1h[scan_symbol])
+    confluence = analyze_confluence({
+        "1h": scan_1h[scan_symbol],
+        "4h": store.candles(scan_symbol, "4h", 500),
+    })
+    confluence_by_symbol[scan_symbol] = confluence
     latest_closed = one_hour_candles.iloc[-1]["close_time"] if not one_hour_candles.empty else datetime.now(timezone.utc).isoformat()
     if anomaly["level"] in {"WATCH", "ELEVATED", "HIGH"}:
         anomaly_records.append({"symbol": scan_symbol, "source_time": latest_closed, "result": anomaly})
@@ -170,6 +177,11 @@ for scan_symbol in universe_choices:
         "Anomaly score": anomaly["score"],
         "Anomaly explanation": anomaly["explanation"],
         "Anomaly coverage": str(anomaly["coverage"]) + "/" + str(anomaly["coverage_total"]),
+        "Confluence": confluence["state"],
+        "Directional balance": confluence["directional_balance"],
+        "Evidence agreement %": confluence["agreement_pct"],
+        "Evidence coverage": str(confluence["coverage"]) + "/" + str(confluence["coverage_total"]),
+        "Conflicting evidence": len(confluence["conflicts"]),
         "1h volatility": one_hour["volatility"],
         "4h volatility": four_hour["volatility"],
         "Condition score": round(sum(scores) / len(scores), 1) if len(scores) == 2 else None,
@@ -179,6 +191,34 @@ scan_frame = pd.DataFrame(scan_rows)
 if not scan_frame.empty:
     scan_frame = scan_frame.sort_values("Strength rank", ascending=True, na_position="last")
     st.dataframe(scan_frame, width="stretch", hide_index=True)
+    st.subheader("Stage 6 — confluence and evidence engine")
+    st.caption(
+        "Weighted agreement across closed 1h/4h EMA structure, RSI/MACD momentum and confirmed 1h market structure. "
+        "Directional balance and agreement are evidence summaries—not probabilities, forecasts or trade instructions. "
+        "Missing inputs reduce coverage; opposing observations remain explicit."
+    )
+    confluence_rows = []
+    for symbol, result in confluence_by_symbol.items():
+        confluence_rows.append({
+            "Symbol": symbol, "Confluence state": result["state"],
+            "Directional balance": result["directional_balance"],
+            "Agreement %": result["agreement_pct"],
+            "Evidence coverage": f'{result["coverage"]}/{result["coverage_total"]}',
+            "Bullish evidence weight": result["bullish_weight"],
+            "Bearish evidence weight": result["bearish_weight"],
+            "Disagreements": len(result["conflicts"]),
+        })
+    st.dataframe(pd.DataFrame(confluence_rows), width="stretch", hide_index=True)
+    with st.expander("Confluence evidence ledger", expanded=False):
+        for symbol, result in confluence_by_symbol.items():
+            st.markdown(f"**{symbol} — {result['state']}**")
+            if not result["components"]:
+                st.write("Insufficient closed-candle history.")
+            for item in result["components"]:
+                label = "Bullish" if item["direction"] > 0 else "Bearish" if item["direction"] < 0 else "Neutral"
+                st.write(f'{item["name"]}: {label} · weight {item["weight"]:.1f} · {item["evidence"]}')
+            if result["conflicts"]:
+                st.warning("Conflicting evidence: " + " | ".join(result["conflicts"]))
     store.sync_anomaly_events(anomaly_records, universe_choices)
     st.subheader("Explainable market anomaly monitor")
     st.caption(

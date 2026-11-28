@@ -143,3 +143,16 @@ The technical-analysis view adds three explainable layers, all calculated from f
 - **Swing reaction zones:** confirmed swing highs and lows are clustered by a configurable percentage tolerance. Repeated clusters are marked as observed equal-high/equal-low liquidity pools. These are historical price structures, not resting-order measurements or guaranteed future targets.
 
 The chart overlays rolling VWAP, approximate POC, and the nearest confirmed support/resistance zones. No private order-book feed, account data, or execution functionality is used.
+
+
+## Stage 6 — confluence and evidence engine
+
+The market-wide scanner now reports a transparent confluence summary per symbol. The engine evaluates:
+
+- 1h and 4h EMA structure (EMA 20/50/200) as trend context.
+- 1h and 4h RSI/MACD histogram agreement as momentum context.
+- The latest confirmed 1h structure break, or recent confirmed swing labels when no break is present.
+
+Each component records its direction, weight and human-readable evidence. The dashboard reports a weighted directional balance, agreement among non-neutral evidence, and evidence coverage. Opposing observations are retained in a visible conflict ledger. Missing or incomplete timeframes do not receive fabricated neutral scores.
+
+The directional balance and agreement percentage are descriptive summaries, not probabilities, forecasts, or trade instructions. This first version deliberately excludes non-directional anomaly, volume-spike, funding and open-interest observations from directional voting; those remain separate context layers so a volume spike cannot silently become a bullish or bearish vote. All source candles must be closed.
