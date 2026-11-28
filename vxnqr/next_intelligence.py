@@ -71,7 +71,7 @@ def assess_market_fragility(symbol: str, liquidity: dict, volatility: dict,
     book, liquidation = book or {}, liquidation or {}
     components, missing = [], []
     def add(name, value, points, evidence):
-        if value is None:
+        if value is None or value in {"INSUFFICIENT_DATA", "UNKNOWN"}:
             missing.append(name)
         else:
             components.append({"domain": name, "points": int(points), "evidence": evidence})
