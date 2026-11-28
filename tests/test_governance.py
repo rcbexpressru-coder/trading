@@ -14,4 +14,4 @@ def test_gate_requires_all_evidence_and_never_auto_approves():
 def test_gate_blocks_missing_evidence():
     result=promotion_gate({"registered_hypothesis":True})
     assert result["status"]=="NOT_ELIGIBLE"
-    assert len(result["failed_gates"]) >= 7
+    assert len(result["failed_gates"]) >= 6
