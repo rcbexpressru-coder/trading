@@ -20,8 +20,11 @@ def _source_row(name, count, latest, now, stale_after_seconds, scope):
         age = None
         status = "NO_DATA"
     else:
-        age = max(0.0, (now - _utc(latest)).total_seconds())
-        status = "STALE" if age > stale_after_seconds else "FRESH"
+        age = (now - _utc(latest)).total_seconds()
+        if age < 0:
+            status = "CLOCK_SKEW"
+        else:
+            status = "STALE" if age > stale_after_seconds else "FRESH"
     return {
         "source": name, "scope": scope, "records": int(count),
         "latest_observation_utc": _utc(latest).isoformat() if latest is not None else None,
@@ -32,7 +35,12 @@ def _source_row(name, count, latest, now, stale_after_seconds, scope):
 
 
 def build_quality_report(store, symbols, timeframes, now=None):
-    """Audit stored public-data coverage and freshness; never repairs or mutates data."""
+    """Audit stored public-data coverage and freshness; never repairs or mutates data.
+
+    Candle coverage and freshness are based only on candles whose close_time is
+    at or before the report cutoff. Open/future and invalid-timestamp rows are
+    surfaced separately rather than being counted as usable history.
+    """
     now = _utc(now or datetime.now(timezone.utc))
     symbols = list(dict.fromkeys(str(s).upper() for s in symbols if s))
     timeframes = list(dict.fromkeys(str(t) for t in timeframes if t))
@@ -40,6 +48,8 @@ def build_quality_report(store, symbols, timeframes, now=None):
     gaps = []
     candle_pairs = 0
     present_pairs = 0
+    open_or_future_candles = 0
+    invalid_candle_timestamps = 0
 
     with store.connect() as connection:
         for symbol in symbols:
@@ -54,14 +64,30 @@ def build_quality_report(store, symbols, timeframes, now=None):
                 candle_pairs += 1
                 if frame.empty:
                     continue
-                present_pairs += 1
-                close_times = pd.to_datetime(frame["close_time"], utc=True, errors="coerce").dropna()
-                latest = close_times.max() if not close_times.empty else None
-                rows.append(_source_row(
-                    f"candles:{symbol}:{timeframe}", len(frame), latest, now,
+                close_times = pd.to_datetime(frame["close_time"], utc=True, errors="coerce")
+                invalid_count = int(close_times.isna().sum())
+                closed_mask = close_times.notna() & (close_times <= now)
+                closed = frame.loc[closed_mask].copy()
+                closed_times = close_times.loc[closed_mask]
+                future_count = int((close_times.notna() & (close_times > now)).sum())
+                open_or_future_candles += future_count
+                invalid_candle_timestamps += invalid_count
+                latest = closed_times.max() if not closed_times.empty else None
+                if not closed.empty:
+                    present_pairs += 1
+
+                source = _source_row(
+                    f"candles:{symbol}:{timeframe}", len(closed), latest, now,
                     max(seconds * 3, 900), f"{symbol} {timeframe}",
-                ))
-                opens = pd.to_datetime(frame["open_time"], utc=True, errors="coerce").dropna().sort_values()
+                )
+                source.update({
+                    "stored_candles": int(len(frame)),
+                    "open_or_future_candles": future_count,
+                    "invalid_close_time_candles": invalid_count,
+                })
+                rows.append(source)
+
+                opens = pd.to_datetime(closed["open_time"], utc=True, errors="coerce").dropna().sort_values()
                 if len(opens) > 1:
                     deltas = opens.diff().dt.total_seconds().dropna()
                     gaps.append({
@@ -94,6 +120,9 @@ def build_quality_report(store, symbols, timeframes, now=None):
         "observed_gap_count": int(gap_frame["observed_gaps"].sum()) if not gap_frame.empty else 0,
         "fresh_sources": int((source_frame["status"] == "FRESH").sum()) if not source_frame.empty else 0,
         "stale_sources": int((source_frame["status"] == "STALE").sum()) if not source_frame.empty else 0,
+        "future_timestamp_sources": int((source_frame["status"] == "CLOCK_SKEW").sum()) if not source_frame.empty else 0,
         "empty_sources": int((source_frame["status"] == "NO_DATA").sum()) if not source_frame.empty else 0,
+        "open_or_future_candles": open_or_future_candles,
+        "invalid_candle_timestamps": invalid_candle_timestamps,
     }
     return {"summary": summary, "sources": source_frame, "candle_gaps": gap_frame}
