@@ -92,7 +92,7 @@ class MarketStore:
         order_id = str(order.get("i", ""))
         if not symbol or not order_id:
             return
-        qty = float(order.get("q") or 0)
+        qty = float(order.get("z") or order.get("q") or 0)
         price = float(order.get("ap") or order.get("p") or 0)
         timestamp = int(order.get("T") or event.get("E") or 0)
         if timestamp <= 0:

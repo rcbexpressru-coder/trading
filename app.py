@@ -327,7 +327,7 @@ st.subheader("Stage 10 — Order Flow & Liquidation Intelligence")
 st.caption(
     "Aggressor-side volume is inferred from Binance kline taker-buy fields; order-book imbalance is a live top-10-level "
     "snapshot, not evidence of resting intent. Liquidations are observed force-order stream samples, not a complete tape. "
-    "All three are contextual observations—not standalone directional signals."
+    "All three are contextual observations—not standalone directional signals. Run the collector with --loop to accumulate observed liquidation events."
 )
 flow_rows = []
 for flow_symbol in symbols:
