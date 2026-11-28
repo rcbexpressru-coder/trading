@@ -58,3 +58,59 @@ def test_positioning_marks_insufficient_open_interest_history():
     result = analyze_futures_positioning(make_candles(), pd.DataFrame(), None)
     assert result["participation"] == "INSUFFICIENT_DATA"
     assert result["funding_bias"] == "UNAVAILABLE"
+
+
+from vxnqr.market_intelligence import analyze_liquidity, analyze_volatility, detect_market_regime
+
+
+def make_regime_candles(count=260, trend=True, amplitude=1.0):
+    import numpy as np
+
+    x = np.arange(count, dtype=float)
+    base = 100 + (x * 0.12 if trend else np.sin(x / 3) * 0.8)
+    close = base + np.sin(x / 5) * amplitude
+    high = close + amplitude * 0.6
+    low = close - amplitude * 0.6
+    return pd.DataFrame({
+        "open_time": pd.date_range("2026-01-01", periods=count, freq="h", tz="UTC"),
+        "close_time": pd.date_range("2026-01-01 00:59", periods=count, freq="h", tz="UTC"),
+        "open": close, "high": high, "low": low, "close": close, "volume": 100.0,
+    })
+
+
+def test_volatility_is_ranked_against_own_history():
+    candles = make_regime_candles()
+    candles.loc[candles.index[-1], "high"] += 8
+    candles.loc[candles.index[-1], "low"] -= 8
+    result = analyze_volatility(candles)
+    assert result["state"] == "HIGH"
+    assert result["percentile"] >= 80
+
+
+def test_volatility_requires_sufficient_history():
+    result = analyze_volatility(make_regime_candles(count=40))
+    assert result["state"] == "INSUFFICIENT_DATA"
+
+
+def test_regime_detector_returns_a_known_category():
+    result = detect_market_regime(make_regime_candles())
+    assert result["regime"] != "INSUFFICIENT_DATA"
+    assert result["direction"] in {"UP", "DOWN", "FLAT"}
+
+
+def test_liquidity_reports_spread_and_top_book_notional():
+    result = analyze_liquidity({
+        "best_bid": 99.99, "best_ask": 100.01, "mark_price": 100,
+        "bid_qty": 10, "ask_qty": 12,
+    })
+    assert result["state"] == "TIGHT"
+    assert result["spread_bps"] == 2.0
+    assert result["top_book_notional"] > 2000
+
+
+def test_liquidity_handles_missing_or_invalid_book():
+    assert analyze_liquidity({})["state"] == "INSUFFICIENT_DATA"
+    assert analyze_liquidity({
+        "best_bid": 101, "best_ask": 100, "mark_price": 100,
+        "bid_qty": 1, "ask_qty": 1,
+    })["state"] == "INVALID_BOOK"
