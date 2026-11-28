@@ -156,3 +156,14 @@ The market-wide scanner now reports a transparent confluence summary per symbol.
 Each component records its direction, weight and human-readable evidence. The dashboard reports a weighted directional balance, agreement among non-neutral evidence, and evidence coverage. Opposing observations are retained in a visible conflict ledger. Missing or incomplete timeframes do not receive fabricated neutral scores.
 
 The directional balance and agreement percentage are descriptive summaries, not probabilities, forecasts, or trade instructions. This first version deliberately excludes non-directional anomaly, volume-spike, funding and open-interest observations from directional voting; those remain separate context layers so a volume spike cannot silently become a bullish or bearish vote. All source candles must be closed.
+
+
+## Stage 7 — chronological research and walk-forward validation
+
+The dashboard includes an on-demand research lab for the selected symbol. It reconstructs historical confluence observations from 1h and 4h candles using only rows whose candle `close_time` is at or before each historical event timestamp. At least 205 closed bars are required for each timeframe. Sampling interval and maximum event count are bounded to keep the analysis local and responsive.
+
+For each historical observation, the engine records the confluence state, evidence balance, agreement, coverage and component weights. For bullish/bearish confluence only, it measures forward 1h, 4h and 24h price changes from the event candle close to the first available 1h close at or after the requested horizon. Directional return is the observed return multiplied by the historical evidence direction. An optional, explicit round-trip cost assumption (default 10 bps) is subtracted to show a simple net sensitivity; it is not a measured fee or slippage estimate.
+
+The summary reports sample counts, missing outcomes, directional win share, mean/median directional return and mean net return by historical state and horizon. Missing future candles remain missing. Mixed/neutral observations remain in the event ledger but do not receive an artificial bullish/bearish return.
+
+This is a fixed-rule chronological research diagnostic, not a fitted machine-learning model, full portfolio backtest, execution simulator or forecast. It does not model funding payments, intrabar path, position sizing, leverage, liquidation, market impact, actual fees, slippage or overlapping exposure. Repeated events are not independent observations; small samples and regime changes can make summary statistics unstable. Any future parameter tuning must use separate chronological training, validation and untouched test periods.

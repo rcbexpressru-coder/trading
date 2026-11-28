@@ -14,6 +14,7 @@ from vxnqr.adaptive_intelligence import analyze_adaptive_volume
 from vxnqr.price_action import calculate_fibonacci_levels, detect_candlestick_patterns
 from vxnqr.auction_intelligence import calculate_rolling_vwap, calculate_volume_profile, identify_price_zones
 from vxnqr.confluence import analyze_confluence
+from vxnqr.research import evaluate_confluence_history
 from vxnqr.validation import evaluate_anomaly_history
 from vxnqr.exchange import PublicFuturesClient
 from vxnqr.indicators import add_indicators
@@ -618,5 +619,45 @@ for symbol in symbols:
             f"Export {symbol} {tf} analysis CSV", data.to_csv(index=False),
             file_name=f"{symbol}_{tf}_indicators.csv", mime="text/csv"
         )
+
+
+with st.expander("Stage 7 — chronological confluence research lab", expanded=False):
+    st.caption(
+        "Historical evidence is reconstructed from candles closed at each event timestamp. "
+        "Future candles are used only for outcome measurement; missing outcomes are never filled."
+    )
+    research_symbol = st.selectbox("Research symbol", symbols, key="vxnqr_research_symbol")
+    research_step = st.selectbox("Sampling interval (1h candles)", [1, 2, 4, 6, 12], index=2)
+    research_cost = st.number_input("Assumed round-trip research cost (basis points)", min_value=0.0,
+                                    max_value=100.0, value=10.0, step=1.0)
+    if st.button("Run chronological evaluation", key="vxnqr_run_research"):
+        with st.spinner("Reconstructing historical evidence without look-ahead..."):
+            research_result = evaluate_confluence_history(
+                research_symbol,
+                store.candles(research_symbol, "1h", 1000),
+                store.candles(research_symbol, "4h", 1000),
+                step=int(research_step), max_events=100,
+                round_trip_cost_bps=float(research_cost),
+            )
+        if research_result["insufficient_history"]:
+            st.warning("Insufficient history: at least 205 closed 1h and 4h candles are required.")
+        elif research_result["details"].empty:
+            st.info("No eligible historical event timestamps were found.")
+        else:
+            st.metric("Historical observations evaluated", research_result["signals_evaluated"])
+            st.dataframe(research_result["summary"], width="stretch", hide_index=True)
+            st.markdown("**Event-level research ledger**")
+            st.dataframe(research_result["details"], width="stretch", hide_index=True)
+            st.download_button(
+                "Export research ledger CSV",
+                research_result["details"].to_csv(index=False),
+                file_name=f"{research_symbol}_confluence_walk_forward.csv",
+                mime="text/csv",
+            )
+            st.caption(
+                "Directional return = observed forward return multiplied by the historical confluence direction. "
+                "Net return subtracts the user-entered round-trip cost assumption. This is a fixed-rule historical "
+                "diagnostic, not a fitted strategy, execution simulation, or evidence of future performance."
+            )
 
 st.caption(f"Local DB: {SETTINGS.db_path} • UTC: {datetime.now(timezone.utc).isoformat()}")
