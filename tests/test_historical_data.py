@@ -88,3 +88,29 @@ def test_open_interest_history_rejects_unknown_period():
         assert "Unsupported" in str(exc)
     else:
         raise AssertionError("Unsupported period should be rejected")
+
+def test_history_parses_iso8601_timestamps_with_and_without_fractional_seconds(tmp_path):
+    store = MarketStore(tmp_path / "mixed-timestamps.db")
+    with store.connect() as conn:
+        conn.executemany(
+            "INSERT INTO funding_rates(symbol,funding_time,funding_rate) VALUES(?,?,?)",
+            [
+                ("BTCUSDT", "2026-06-15T00:00:00.123+00:00", 0.0001),
+                ("BTCUSDT", "2026-06-16T00:00:00+00:00", 0.0002),
+            ],
+        )
+        conn.executemany(
+            """INSERT INTO open_interest_history
+            (symbol,period,timestamp,sum_open_interest) VALUES(?,?,?,?)""",
+            [
+                ("BTCUSDT", "1h", "2026-06-15T00:00:00.123+00:00", 1000),
+                ("BTCUSDT", "1h", "2026-06-16T00:00:00+00:00", 1100),
+            ],
+        )
+
+    funding = store.funding_history("BTCUSDT")
+    open_interest = store.open_interest_history("BTCUSDT")
+    assert len(funding) == 2
+    assert len(open_interest) == 2
+    assert funding["funding_time"].is_monotonic_increasing
+    assert open_interest["timestamp"].is_monotonic_increasing
