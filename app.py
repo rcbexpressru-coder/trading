@@ -294,7 +294,7 @@ else:
 st.subheader("Stage 9 — Unified Market Intelligence Matrix")
 st.caption(
     "One per-symbol synthesis of regime, directional confluence, anomalies, quoted liquidity, "
-    "futures positioning, funding, volume and relative strength. Directional lean is based only on "
+    "futures positioning, funding, adaptive volume and relative strength. Directional lean is based only on "
     "confluence and regime trend; all other domains add context or risk flags, never hidden directional votes. "
     "Coverage is domain availability, not confidence or probability."
 )
@@ -304,7 +304,8 @@ if not matrix_frame.empty:
         "coverage_pct", "regime", "confluence", "anomaly", "liquidity",
         "futures", "funding", "Adaptive volume", "volatility", "risk_flags", "conflicts", "missing_domains",
     ]
-    st.dataframe(matrix_frame[matrix_columns], width="stretch", hide_index=True)
+    matrix_view = matrix_frame.rename(columns={"volume": "Adaptive volume"})
+    st.dataframe(matrix_view[matrix_columns], width="stretch", hide_index=True)
     with st.expander("Stage 9 — per-symbol evidence ledger", expanded=False):
         for item in matrix_result["rows"]:
             st.markdown(f'**{item["symbol"]} — {item["assessment"]} / {item["direction"]}**')
