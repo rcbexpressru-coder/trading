@@ -8,6 +8,7 @@ import aiohttp
 from .config import SETTINGS
 from .exchange import PublicFuturesClient
 from .storage import MarketStore
+from .memory import build_memory_record
 from .universe import select_usdt_perpetuals
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -65,6 +66,14 @@ async def collect_once(symbols=None, timeframes=None, include_historical=True):
                         log.info("%s stored %d hourly open-interest observations", symbol, len(oi_history))
                 except Exception:
                     log.exception("Historical futures data failed: %s", symbol)
+            try:
+                hourly = store.candles(symbol, "1h", 1000)
+                memory_record = build_memory_record(hourly, symbol, "1h")
+                if memory_record:
+                    store.save_intelligence_memory(memory_record)
+                    log.info("%s closed-candle intelligence memory updated", symbol)
+            except Exception:
+                log.exception("Intelligence memory update failed: %s", symbol)
             await asyncio.sleep(.3)
 
 

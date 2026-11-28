@@ -30,6 +30,15 @@ CREATE TABLE IF NOT EXISTS liquidation_events (
  average_price REAL, notional_usd REAL,
  PRIMARY KEY(symbol, order_id));
 CREATE INDEX IF NOT EXISTS idx_liquidation_time ON liquidation_events(event_time);
+CREATE TABLE IF NOT EXISTS intelligence_memory (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ symbol TEXT NOT NULL, timeframe TEXT NOT NULL, source_close_time TEXT NOT NULL,
+ observed_at TEXT NOT NULL, close REAL NOT NULL, ema20 REAL, ema50 REAL, ema200 REAL,
+ rsi14 REAL, atr14_pct REAL, return_1h_pct REAL, return_24h_pct REAL,
+ volume_ratio REAL, regime TEXT NOT NULL, events_json TEXT NOT NULL,
+ UNIQUE(symbol, timeframe, source_close_time));
+CREATE INDEX IF NOT EXISTS idx_memory_symbol_time ON intelligence_memory(symbol, timeframe, source_close_time);
+
 CREATE TABLE IF NOT EXISTS anomaly_events (
  id INTEGER PRIMARY KEY AUTOINCREMENT, symbol TEXT NOT NULL, source_time TEXT NOT NULL,
  first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL, level TEXT NOT NULL,
@@ -84,6 +93,44 @@ class MarketStore:
                 float(premium["lastFundingRate"]), bid[0], ask[0], bid[1], ask[1], oi, basis_bps)
         with self.connect() as c:
             c.execute("INSERT INTO snapshots(symbol,captured_at,mark_price,index_price,funding_rate,best_bid,best_ask,bid_qty,ask_qty,open_interest,basis_bps) VALUES(?,?,?,?,?,?,?,?,?,?,?)", vals)
+
+
+    def save_intelligence_memory(self, record):
+        """Persist one immutable, closed-candle intelligence observation idempotently."""
+        values = (
+            record["symbol"], record["timeframe"], str(record["source_close_time"]),
+            str(record["observed_at"]), float(record["close"]),
+            record.get("ema20"), record.get("ema50"), record.get("ema200"),
+            record.get("rsi14"), record.get("atr14_pct"),
+            record.get("return_1h_pct"), record.get("return_24h_pct"),
+            record.get("volume_ratio"), record["regime"],
+            json.dumps(record.get("events", []), separators=(",", ":")),
+        )
+        with self.connect() as c:
+            c.execute(
+                """INSERT OR IGNORE INTO intelligence_memory
+                (symbol,timeframe,source_close_time,observed_at,close,ema20,ema50,ema200,
+                 rsi14,atr14_pct,return_1h_pct,return_24h_pct,volume_ratio,regime,events_json)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", values,
+            )
+
+    def intelligence_memory(self, symbol=None, timeframe="1h", limit=5000):
+        """Return the immutable observation ledger, oldest first."""
+        query = "SELECT * FROM intelligence_memory WHERE timeframe=?"
+        params = [timeframe]
+        if symbol:
+            query += " AND symbol=?"
+            params.append(symbol)
+        query += " ORDER BY source_close_time DESC LIMIT ?"
+        params.append(int(limit))
+        with self.connect() as c:
+            frame = pd.read_sql_query(query, c, params=params)
+        if not frame.empty:
+            frame["source_close_time"] = pd.to_datetime(frame["source_close_time"], utc=True, errors="coerce")
+            frame["observed_at"] = pd.to_datetime(frame["observed_at"], utc=True, errors="coerce")
+            frame["events"] = frame["events_json"].map(lambda value: json.loads(value) if value else [])
+            frame = frame.sort_values(["source_close_time", "symbol"]).reset_index(drop=True)
+        return frame
 
     def save_liquidation_event(self, event):
         """Persist one observed public force-order stream event idempotently."""
