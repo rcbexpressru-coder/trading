@@ -4,12 +4,14 @@ import logging
 import time
 import json
 import aiohttp
+import pandas as pd
 
 from .config import SETTINGS
 from .exchange import PublicFuturesClient
 from .storage import MarketStore
 from .memory import build_memory_record
 from .shadow import build_shadow_record
+from .snapshots import build_intelligence_snapshot
 from .universe import select_usdt_perpetuals
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -75,7 +77,33 @@ async def collect_once(symbols=None, timeframes=None, include_historical=True):
                     shadow_record = build_shadow_record(memory_record)
                     if shadow_record:
                         store.save_shadow_observation(shadow_record)
-                    log.info("%s closed-candle memory and shadow ledger updated", symbol)
+                    market_context = {}
+                    latest = store.snapshots()
+                    if not latest.empty:
+                        quote = latest.loc[latest["symbol"] == symbol]
+                        if not quote.empty:
+                            row = quote.iloc[-1]
+                            market_context["quote_snapshot"] = {
+                                key: (None if pd.isna(row.get(key)) else float(row.get(key)))
+                                for key in ("mark_price","index_price","funding_rate","best_bid","best_ask","bid_qty","ask_qty","open_interest","basis_bps")
+                            }
+                    funding_frame = store.funding_history(symbol, 1)
+                    if not funding_frame.empty:
+                        market_context["latest_funding_observation"] = {
+                            "funding_time": str(funding_frame.iloc[-1]["funding_time"]),
+                            "funding_rate": float(funding_frame.iloc[-1]["funding_rate"])
+                        }
+                    oi_frame = store.open_interest_history(symbol, "1h", 1)
+                    if not oi_frame.empty:
+                        market_context["latest_open_interest_observation"] = {
+                            "timestamp": str(oi_frame.iloc[-1]["timestamp"]),
+                            "sum_open_interest": float(oi_frame.iloc[-1]["sum_open_interest"])
+                        }
+                    snapshot = build_intelligence_snapshot(memory_record, market_context)
+                    if snapshot:
+                        digest = store.save_intelligence_snapshot(snapshot)
+                        log.info("%s immutable Stage 29 evidence snapshot %s", symbol, digest[:12])
+                    log.info("%s closed-candle memory, shadow ledger and evidence vault updated", symbol)
             except Exception:
                 log.exception("Intelligence memory update failed: %s", symbol)
             await asyncio.sleep(.3)

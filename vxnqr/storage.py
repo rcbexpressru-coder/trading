@@ -53,6 +53,23 @@ CREATE TABLE IF NOT EXISTS shadow_observations (
  UNIQUE(symbol, timeframe, source_close_time));
 CREATE INDEX IF NOT EXISTS idx_shadow_symbol_time
  ON shadow_observations(symbol, timeframe, source_close_time);
+CREATE TABLE IF NOT EXISTS research_hypotheses (
+ id TEXT PRIMARY KEY, version INTEGER NOT NULL, title TEXT NOT NULL,
+ hypothesis TEXT NOT NULL, rationale TEXT NOT NULL, falsification TEXT NOT NULL,
+ dataset TEXT NOT NULL, horizon TEXT NOT NULL, cost_assumptions TEXT NOT NULL,
+ status TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+ UNIQUE(id, version));
+CREATE TABLE IF NOT EXISTS research_decisions (
+ id INTEGER PRIMARY KEY AUTOINCREMENT, hypothesis_id TEXT NOT NULL,
+ version INTEGER NOT NULL, decision TEXT NOT NULL, evidence_json TEXT NOT NULL,
+ decided_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS intelligence_snapshots (
+ id INTEGER PRIMARY KEY AUTOINCREMENT, symbol TEXT NOT NULL, timeframe TEXT NOT NULL,
+ source_close_time TEXT NOT NULL, captured_at TEXT NOT NULL, schema_version TEXT NOT NULL,
+ payload_json TEXT NOT NULL, payload_sha256 TEXT NOT NULL,
+ UNIQUE(symbol,timeframe,source_close_time));
+CREATE INDEX IF NOT EXISTS idx_intelligence_snapshot_time
+ ON intelligence_snapshots(symbol,timeframe,source_close_time);
 """
 
 
@@ -289,6 +306,80 @@ class MarketStore:
         if not df.empty:
             df["timestamp"] = pd.to_datetime(df["timestamp"], format="ISO8601", utc=True)
         return df
+
+
+    def register_hypothesis(self, record):
+        """Append a versioned hypothesis; never overwrite an existing version."""
+        with self.connect() as c:
+            c.execute(
+                """INSERT OR IGNORE INTO research_hypotheses
+                (id,version,title,hypothesis,rationale,falsification,dataset,horizon,
+                 cost_assumptions,status,created_at,updated_at)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (record["id"], int(record["version"]), record["title"], record["hypothesis"],
+                 record["rationale"], record["falsification"], record["dataset"],
+                 record["horizon"], record["cost_assumptions"], record.get("status","REGISTERED"),
+                 record["created_at"], record["updated_at"]),
+            )
+
+    def research_hypotheses(self):
+        with self.connect() as c:
+            return pd.read_sql_query(
+                "SELECT * FROM research_hypotheses ORDER BY updated_at DESC, id, version", c
+            )
+
+    def record_research_decision(self, hypothesis_id, version, decision, evidence):
+        with self.connect() as c:
+            c.execute(
+                "INSERT INTO research_decisions(hypothesis_id,version,decision,evidence_json,decided_at) VALUES(?,?,?,?,?)",
+                (hypothesis_id, int(version), decision,
+                 json.dumps(evidence, sort_keys=True, separators=(",",":")),
+                 datetime.now(timezone.utc).isoformat()),
+            )
+
+    def research_decisions(self, hypothesis_id=None):
+        query = "SELECT * FROM research_decisions"
+        params = ()
+        if hypothesis_id:
+            query += " WHERE hypothesis_id=?"
+            params = (hypothesis_id,)
+        query += " ORDER BY decided_at DESC"
+        with self.connect() as c:
+            frame = pd.read_sql_query(query, c, params=params)
+        if not frame.empty:
+            frame["evidence"] = frame["evidence_json"].map(lambda x: json.loads(x) if x else {})
+        return frame
+
+    def save_intelligence_snapshot(self, record):
+        """Store a deterministic, immutable source/evidence snapshot and digest."""
+        payload = json.dumps(record["payload"], sort_keys=True, separators=(",",":"), allow_nan=False)
+        import hashlib
+        digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+        with self.connect() as c:
+            c.execute(
+                """INSERT OR IGNORE INTO intelligence_snapshots
+                (symbol,timeframe,source_close_time,captured_at,schema_version,payload_json,payload_sha256)
+                VALUES(?,?,?,?,?,?,?)""",
+                (record["symbol"],record["timeframe"],str(record["source_close_time"]),
+                 str(record["captured_at"]),record["schema_version"],payload,digest),
+            )
+        return digest
+
+    def intelligence_snapshots(self, symbol=None, timeframe="1h", limit=5000):
+        query = "SELECT * FROM intelligence_snapshots WHERE timeframe=?"
+        params = [timeframe]
+        if symbol:
+            query += " AND symbol=?"
+            params.append(symbol)
+        query += " ORDER BY source_close_time DESC LIMIT ?"
+        params.append(int(limit))
+        with self.connect() as c:
+            frame = pd.read_sql_query(query,c,params=params)
+        if not frame.empty:
+            frame["source_close_time"] = pd.to_datetime(frame["source_close_time"],utc=True,errors="coerce")
+            frame["captured_at"] = pd.to_datetime(frame["captured_at"],utc=True,errors="coerce")
+            frame["payload"] = frame["payload_json"].map(lambda x: json.loads(x) if x else {})
+        return frame
 
     def save_shadow_observation(self, record):
         """Persist an immutable prospective intelligence observation exactly once."""
