@@ -30,7 +30,7 @@ Continuous local collection:
 python -m vxnqr.collector --loop
 ```
 
-No API key is used. Public endpoints: `/fapi/v1/klines`, `/fapi/v1/premiumIndex`, `/fapi/v1/depth`, and `/fapi/v1/openInterest`.
+No API key is used. Public endpoints include `/fapi/v1/klines`, `/fapi/v1/premiumIndex`, `/fapi/v1/depth`, `/fapi/v1/openInterest`, `/fapi/v1/fundingRate`, and `/futures/data/openInterestHist`.
 Official docs: https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api
 
 Latest candles can be incomplete; REST depth is a snapshot, not a synchronized order book. API availability and rate limits are controlled by the exchange.
@@ -46,8 +46,9 @@ The dashboard currently calculates and displays:
 - ATR 14 using Wilder smoothing
 - Confirmed swing highs/lows, HH/HL/LH/LL labels, and close-based BOS/CHoCH annotations
 - Latest funding rate, open-interest snapshot, mark/index prices, mark-index basis, and top-of-book spread snapshot
+- Historical funding-rate observations and hourly open-interest quantity/value charts, stored locally with duplicate-safe upserts
 
-Only fully closed candles are used for chart calculations. Swing points are shown only after their right-side confirmation bars have elapsed. Existing SQLite databases are migrated automatically to add the open-interest and basis snapshot fields.
+Only fully closed candles are used for chart calculations. Swing points are shown only after their right-side confirmation bars have elapsed. Existing SQLite databases are migrated automatically to add the open-interest and basis snapshot fields and the historical-data tables. Funding history is fetched from the public funding-rate endpoint; hourly open-interest statistics are limited by Binance to the most recent month. The collector refreshes recent records and upserts them into SQLite.
 
 These values are descriptive historical/current market observations. They are not forecasts, trading recommendations, or instructions.
 
