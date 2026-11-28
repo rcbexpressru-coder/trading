@@ -1,4 +1,5 @@
 import pandas as pd
+import pytest
 
 from vxnqr.validation import evaluate_anomaly_history
 
@@ -22,11 +23,11 @@ def test_forward_returns_use_only_candles_after_event_timestamp():
         "last_seen_at": (event_time + pd.Timedelta(minutes=2)).isoformat(),
     }])
 
-    result = evaluate_anomaly_history({"events": events}["events"], {"BTCUSDT": candles})
+    result = evaluate_anomaly_history(events, {"BTCUSDT": candles})
     detail = result["details"].iloc[0]
-    assert detail["forward_1h_pct"] == 10.0
-    assert detail["forward_4h_pct"] == 10.0
-    assert detail["forward_24h_pct"] == 10.0
+    assert detail["forward_1h_pct"] == pytest.approx(10.0)
+    assert detail["forward_4h_pct"] == pytest.approx(10.0)
+    assert detail["forward_24h_pct"] == pytest.approx(10.0)
     assert detail["observed_duration_minutes"] == 2.0
     assert set(result["components"]["Evidence component"]) == {"volume", "funding"}
 
