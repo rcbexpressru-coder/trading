@@ -267,6 +267,9 @@ def analyze_liquidity(snapshot: dict | pd.Series | None, history: pd.DataFrame |
         prior = history.copy()
         if "captured_at" in prior:
             prior = prior.sort_values("captured_at")
+        # The caller's history includes the latest snapshot passed separately.
+        if len(prior) > 0:
+            prior = prior.iloc[:-1]
         required = {"best_bid", "best_ask", "mark_price", "bid_qty", "ask_qty"}
         if required.issubset(prior.columns):
             values = prior[list(required)].apply(pd.to_numeric, errors="coerce")
