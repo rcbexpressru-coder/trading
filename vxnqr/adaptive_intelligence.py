@@ -68,9 +68,10 @@ def analyze_adaptive_volume(
     )
     elevated = float(baseline.quantile(elevated_quantile))
     spike = float(baseline.quantile(spike_quantile))
-    if current >= spike:
+    tolerance = max(abs(spike), 1.0) * 1e-12
+    if current > spike + tolerance:
         state = "SPIKE"
-    elif current >= elevated:
+    elif current > elevated + tolerance:
         state = "ELEVATED"
     else:
         state = "NORMAL"
