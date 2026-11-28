@@ -127,7 +127,7 @@ class MarketStore:
                 ORDER BY funding_time DESC LIMIT ?) ORDER BY funding_time""",
                 c, params=(symbol, limit))
         if not df.empty:
-            df["funding_time"] = pd.to_datetime(df["funding_time"], utc=True)
+            df["funding_time"] = pd.to_datetime(df["funding_time"], format="ISO8601", utc=True)
         return df
 
     def open_interest_history(self, symbol, period="1h", limit=500):
@@ -138,5 +138,5 @@ class MarketStore:
                 ORDER BY timestamp""",
                 c, params=(symbol, period, limit))
         if not df.empty:
-            df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True)
+            df["timestamp"] = pd.to_datetime(df["timestamp"], format="ISO8601", utc=True)
         return df
