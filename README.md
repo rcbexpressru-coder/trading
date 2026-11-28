@@ -83,3 +83,8 @@ python -m compileall -q app.py vxnqr tests
 ```
 
 GitHub Actions runs the same tests and compile check on pushes to the Stage 2 branch.
+
+
+### Explainable anomaly monitor
+
+The scanner adds a heuristic attention score from unusual 1h volume (up to 35 points), high volatility percentile (30), quoted-spread stress (up to 25), and large 24h open-interest change (10). At least two primary inputs must be available before an alert level is assigned. Every non-zero component includes its evidence. Scores are not probabilities, forecasts, trading signals, or recommendations; thresholds are initial descriptive heuristics that require historical validation.

@@ -8,6 +8,7 @@ import streamlit as st
 from streamlit_autorefresh import st_autorefresh
 
 from vxnqr.config import SETTINGS
+from vxnqr.anomaly import assess_market_anomaly
 from vxnqr.exchange import PublicFuturesClient
 from vxnqr.indicators import add_indicators
 from vxnqr.intelligence import analyze_multi_timeframe, analyze_timeframe
@@ -115,6 +116,7 @@ for scan_symbol in universe_choices:
         scan_1h[scan_symbol], oi_history, snapshot.get("funding_rate"), lookback=24
     )
     liquidity = analyze_liquidity(snapshot)
+    anomaly = assess_market_anomaly(volume, volatility, liquidity, positioning)
     scores = [value for value in (one_hour["score"], four_hour["score"]) if value is not None]
     rs = relative.get(scan_symbol, {})
     scan_rows.append({
@@ -138,6 +140,9 @@ for scan_symbol in universe_choices:
         "OI 24h change %": positioning["open_interest_change_pct"],
         "Price/OI context": positioning["participation"],
         "Funding bias": positioning["funding_bias"],
+        "Anomaly level": anomaly["level"],
+        "Anomaly score": anomaly["score"],
+        "Anomaly explanation": anomaly["explanation"],
         "1h volatility": one_hour["volatility"],
         "4h volatility": four_hour["volatility"],
         "Condition score": round(sum(scores) / len(scores), 1) if len(scores) == 2 else None,
@@ -147,6 +152,14 @@ scan_frame = pd.DataFrame(scan_rows)
 if not scan_frame.empty:
     scan_frame = scan_frame.sort_values("Strength rank", ascending=True, na_position="last")
     st.dataframe(scan_frame, width="stretch", hide_index=True)
+    st.subheader("Explainable market anomaly monitor")
+    st.caption("Combines unusual volume, historically high volatility, quoted-spread stress and large open-interest changes. Scores are heuristic attention markers—not probabilities, forecasts or trade signals.")
+    alerts = scan_frame[scan_frame["Anomaly level"].isin(["WATCH", "ELEVATED", "HIGH"])].copy()
+    if alerts.empty:
+        st.info("No multi-input anomaly alerts meet the current attention thresholds.")
+    else:
+        alerts = alerts.sort_values("Anomaly score", ascending=False)
+        st.dataframe(alerts[["Symbol", "Anomaly level", "Anomaly score", "Anomaly explanation"]], width="stretch", hide_index=True)
 else:
     st.info("No eligible contracts were discovered.")
 
