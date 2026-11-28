@@ -11,7 +11,7 @@ from vxnqr.config import SETTINGS
 from vxnqr.exchange import PublicFuturesClient
 from vxnqr.indicators import add_indicators
 from vxnqr.intelligence import analyze_multi_timeframe, analyze_timeframe
-from vxnqr.market_intelligence import (analyze_futures_positioning, analyze_liquidity, analyze_volatility,\n                                       analyze_volume_activity, detect_market_regime, relative_strength)
+from vxnqr.market_intelligence import analyze_futures_positioning, analyze_liquidity, analyze_volatility, analyze_volume_activity, detect_market_regime, relative_strength
 from vxnqr.market_structure import add_market_structure
 from vxnqr.storage import MarketStore
 from vxnqr.universe import select_usdt_perpetuals
