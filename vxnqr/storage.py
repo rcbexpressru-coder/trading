@@ -1,6 +1,7 @@
 import sqlite3
 from pathlib import Path
 from datetime import datetime, timezone
+
 import pandas as pd
 
 SCHEMA = """
@@ -14,7 +15,20 @@ CREATE TABLE IF NOT EXISTS snapshots (
  mark_price REAL, index_price REAL, funding_rate REAL,
  best_bid REAL, best_ask REAL, bid_qty REAL, ask_qty REAL,
  open_interest REAL, basis_bps REAL);
+CREATE TABLE IF NOT EXISTS funding_rates (
+ symbol TEXT NOT NULL, funding_time TEXT NOT NULL, funding_rate REAL NOT NULL,
+ mark_price REAL, rate_type TEXT,
+ PRIMARY KEY(symbol, funding_time));
+CREATE TABLE IF NOT EXISTS open_interest_history (
+ symbol TEXT NOT NULL, period TEXT NOT NULL, timestamp TEXT NOT NULL,
+ sum_open_interest REAL, sum_open_interest_value REAL,
+ PRIMARY KEY(symbol, period, timestamp));
 """
+
+
+def _utc_iso(milliseconds):
+    return pd.to_datetime(int(milliseconds), unit="ms", utc=True).isoformat()
+
 
 class MarketStore:
     def __init__(self, path):
@@ -58,6 +72,39 @@ class MarketStore:
         with self.connect() as c:
             c.execute("INSERT INTO snapshots(symbol,captured_at,mark_price,index_price,funding_rate,best_bid,best_ask,bid_qty,ask_qty,open_interest,basis_bps) VALUES(?,?,?,?,?,?,?,?,?,?,?)", vals)
 
+    def save_funding_rates(self, records):
+        rows = [
+            (r["symbol"], _utc_iso(r["fundingTime"]), float(r["fundingRate"]),
+             float(r["markPrice"]) if r.get("markPrice") not in (None, "") else None,
+             r.get("rateType", "Regular"))
+            for r in records
+        ]
+        if not rows:
+            return
+        with self.connect() as c:
+            c.executemany(
+                """INSERT OR REPLACE INTO funding_rates
+                (symbol,funding_time,funding_rate,mark_price,rate_type) VALUES(?,?,?,?,?)""",
+                rows,
+            )
+
+    def save_open_interest_history(self, records, period="1h"):
+        rows = [
+            (r["symbol"], period, _utc_iso(r["timestamp"]),
+             float(r["sumOpenInterest"]),
+             float(r["sumOpenInterestValue"]) if r.get("sumOpenInterestValue") not in (None, "") else None)
+            for r in records
+        ]
+        if not rows:
+            return
+        with self.connect() as c:
+            c.executemany(
+                """INSERT OR REPLACE INTO open_interest_history
+                (symbol,period,timestamp,sum_open_interest,sum_open_interest_value)
+                VALUES(?,?,?,?,?)""",
+                rows,
+            )
+
     def candles(self, symbol, timeframe, limit=300):
         with self.connect() as c:
             df = pd.read_sql_query(
@@ -72,3 +119,24 @@ class MarketStore:
             return pd.read_sql_query(
                 "SELECT s.* FROM snapshots s JOIN (SELECT symbol,MAX(id) id FROM snapshots GROUP BY symbol) x ON s.id=x.id",
                 c)
+
+    def funding_history(self, symbol, limit=500):
+        with self.connect() as c:
+            df = pd.read_sql_query(
+                """SELECT * FROM (SELECT * FROM funding_rates WHERE symbol=?
+                ORDER BY funding_time DESC LIMIT ?) ORDER BY funding_time""",
+                c, params=(symbol, limit))
+        if not df.empty:
+            df["funding_time"] = pd.to_datetime(df["funding_time"], utc=True)
+        return df
+
+    def open_interest_history(self, symbol, period="1h", limit=500):
+        with self.connect() as c:
+            df = pd.read_sql_query(
+                """SELECT * FROM (SELECT * FROM open_interest_history
+                WHERE symbol=? AND period=? ORDER BY timestamp DESC LIMIT ?)
+                ORDER BY timestamp""",
+                c, params=(symbol, period, limit))
+        if not df.empty:
+            df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True)
+        return df
