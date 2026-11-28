@@ -8,7 +8,6 @@ def synthetic_details(count=240):
     rows = []
     for i, stamp in enumerate(times):
         for name, multiplier in (("A", 1.0), ("B", -0.3), ("C", 0.2)):
-            # Each strategy emits an observation on the common event clock.
             rows.append({
                 "strategy": name, "event_time": stamp, "direction": 1,
                 "net_4h_pct": multiplier * ((i % 11) - 5) / 100,
@@ -16,17 +15,19 @@ def synthetic_details(count=240):
     return pd.DataFrame(rows)
 
 
-def test_return_matrix_preserves_missing_active_outcome_and_flat_strategy():
+def test_return_matrix_preserves_flat_and_excludes_missing_active_outcome():
     details = synthetic_details(12)
-    details = details.loc[~((details["strategy"] == "A") & (details["event_time"] == details["event_time"].iloc[0]))]
+    first_time = details["event_time"].min()
+    details = details.loc[~((details["strategy"] == "A") & (details["event_time"] == first_time))]
+    missing_time = pd.Timestamp("2025-01-03T00:00:00Z")
     details = pd.concat([details, pd.DataFrame([{
-        "strategy": "A", "event_time": pd.Timestamp("2025-01-03T00:00:00Z"),
+        "strategy": "A", "event_time": missing_time,
         "direction": 1, "net_4h_pct": None,
     }])], ignore_index=True)
     matrix, active = build_strategy_return_matrix(details, 4)
-    assert matrix.iloc[0]["A"] == 0.0
-    assert not active.iloc[0]["A"]
-    assert pd.isna(matrix.loc[pd.Timestamp("2025-01-03T00:00:00Z"), "A"])
+    assert matrix.loc[first_time, "A"] == 0.0
+    assert not active.loc[first_time, "A"]
+    assert missing_time not in matrix.index
 
 
 def test_combinatorial_validation_runs_and_reports_folds():
