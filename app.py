@@ -17,6 +17,7 @@ from vxnqr.confluence import analyze_confluence
 from vxnqr.research import evaluate_confluence_history
 from vxnqr.regime import classify_market_regime, evaluate_regime_conditioned_history
 from vxnqr.validation import evaluate_anomaly_history
+from vxnqr.unified_intelligence import build_market_intelligence_matrix
 from vxnqr.exchange import PublicFuturesClient
 from vxnqr.indicators import add_indicators
 from vxnqr.intelligence import analyze_multi_timeframe, analyze_timeframe
@@ -27,7 +28,7 @@ from vxnqr.universe import select_usdt_perpetuals
 
 st.set_page_config(page_title="VXNQR Crypto Intelligence", page_icon="📡", layout="wide")
 st.title("VXNQR :: Crypto Intelligence Engine")
-st.caption("Stages 2–8 — advanced descriptive market intelligence • public data only • read-only")
+st.caption("Stages 2–9 — unified descriptive market intelligence • public data only • read-only")
 
 @st.cache_data(ttl=300, show_spinner=False)
 def discover_dashboard_universe():
@@ -112,6 +113,7 @@ anomaly_by_symbol = {}
 volatility_clusters = {}
 confluence_by_symbol = {}
 regime_by_symbol = {}
+matrix_inputs = {}
 for scan_symbol in universe_choices:
     one_hour_candles = store.candles(scan_symbol, "1h", 500)
     scan_1h[scan_symbol] = one_hour_candles
@@ -145,6 +147,12 @@ for scan_symbol in universe_choices:
         scan_1h[scan_symbol], anomaly_level=anomaly["level"]
     )
     regime_by_symbol[scan_symbol] = regime_context
+    matrix_inputs[scan_symbol] = {
+        "regime": regime_context, "confluence": confluence, "anomaly": anomaly,
+        "liquidity": liquidity, "positioning": positioning, "funding": funding_activity,
+        "volume": adaptive_volume, "volatility": volatility_clusters[scan_symbol],
+        "relative_strength": relative.get(scan_symbol, {}),
+    }
     closed_times = pd.to_datetime(one_hour_candles["close_time"], utc=True, errors="coerce") if not one_hour_candles.empty else pd.Series(dtype="datetime64[ns, UTC]")
     closed_times = closed_times.loc[closed_times.notna() & (closed_times <= pd.Timestamp.now(tz="UTC"))]
     latest_closed = closed_times.max() if not closed_times.empty else None
@@ -209,6 +217,16 @@ for regime_symbol, regime_result in list(regime_by_symbol.items()):
             row["VXNQR regime"] = regime_by_symbol[regime_symbol]["state"]
             break
 
+matrix_result = build_market_intelligence_matrix(matrix_inputs, generated_at=datetime.now(timezone.utc).isoformat())
+for row in matrix_result["rows"]:
+    row["regime"] = regime_by_symbol.get(row["symbol"], {}).get("state", row["regime"])
+matrix_frame = matrix_result["frame"]
+if not matrix_frame.empty:
+    matrix_frame = matrix_frame.copy()
+    matrix_frame["risk_flags"] = matrix_frame["risk_flags"].map(lambda values: " · ".join(values) if values else "None flagged")
+    matrix_frame["conflicts"] = matrix_frame["conflicts"].map(lambda values: " · ".join(values) if values else "None")
+    matrix_frame["missing_domains"] = matrix_frame["missing_domains"].map(lambda values: ", ".join(values) if values else "None")
+
 scan_frame = pd.DataFrame(scan_rows)
 if not scan_frame.empty:
     scan_frame = scan_frame.sort_values("Strength rank", ascending=True, na_position="last")
@@ -272,6 +290,36 @@ else:
     st.info("No eligible contracts were discovered.")
 
 
+
+st.subheader("Stage 9 — Unified Market Intelligence Matrix")
+st.caption(
+    "One per-symbol synthesis of regime, directional confluence, anomalies, quoted liquidity, "
+    "futures positioning, funding, volume and relative strength. Directional lean is based only on "
+    "confluence and regime trend; all other domains add context or risk flags, never hidden directional votes. "
+    "Coverage is domain availability, not confidence or probability."
+)
+if not matrix_frame.empty:
+    matrix_columns = [
+        "symbol", "assessment", "direction", "directional_balance", "coverage",
+        "coverage_pct", "regime", "confluence", "anomaly", "liquidity",
+        "futures", "funding", "volume", "risk_flags", "conflicts", "missing_domains",
+    ]
+    st.dataframe(matrix_frame[matrix_columns], width="stretch", hide_index=True)
+    with st.expander("Stage 9 — per-symbol evidence ledger", expanded=False):
+        for item in matrix_result["rows"]:
+            st.markdown(f'**{item["symbol"]} — {item["assessment"]} / {item["direction"]}**')
+            st.caption(f'Coverage: {item["coverage"]}/{item["coverage_total"]} domains ({item["coverage_pct"]:.1f}%) · Generated {item["generated_at"]}')
+            if item["evidence"]:
+                for evidence_line in item["evidence"]:
+                    st.write("• " + evidence_line)
+            if item["risk_flags"]:
+                st.warning("Context / risk flags: " + " | ".join(item["risk_flags"]))
+            if item["conflicts"]:
+                st.warning("Conflicts: " + " | ".join(item["conflicts"]))
+            if item["missing_domains"]:
+                st.info("Missing domains: " + ", ".join(item["missing_domains"]))
+else:
+    st.info("The intelligence matrix is waiting for eligible symbol data.")
 
 st.subheader("Stage 8 — regime-aware intelligence")
 st.caption(
