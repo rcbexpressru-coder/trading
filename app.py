@@ -33,7 +33,9 @@ async def fetch(symbol_list):
     async with PublicFuturesClient(SETTINGS.base_url, SETTINGS.http_timeout) as api:
         for symbol in symbol_list:
             try:
-                out[symbol] = await asyncio.gather(api.premium(symbol), api.depth(symbol))
+                out[symbol] = await asyncio.gather(
+                    api.premium(symbol), api.depth(symbol), api.open_interest(symbol)
+                )
             except Exception as exc:
                 out[symbol] = exc
     return out
@@ -49,7 +51,7 @@ with st.spinner("Fetching public market data"):
         if isinstance(result, Exception):
             st.warning(f"{symbol}: {result}")
         else:
-            store.save_snapshot(symbol, result[0], result[1])
+            store.save_snapshot(symbol, result[0], result[1], result[2])
 
 snaps = store.snapshots()
 if not snaps.empty:
@@ -59,7 +61,8 @@ if not snaps.empty:
         with cards[i % len(cards)]:
             st.metric(row.symbol, f"{row.mark_price:,.4f}", f"Funding {row.funding_rate:.5%}")
 
-st.subheader("Latest market snapshots")
+st.subheader("Latest futures intelligence")
+st.caption("Funding is the latest reported rate; open interest is the current contract quantity; basis is mark versus index price.")
 if not snaps.empty:
     view = snaps[snaps.symbol.isin(symbols)].copy()
     view["spread_bps"] = (view.best_ask - view.best_bid) / view.mark_price * 10000
