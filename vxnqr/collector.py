@@ -29,6 +29,24 @@ async def collect_once(symbols=None, timeframes=None):
                 log.info("%s mark/funding/depth/open-interest snapshot stored", symbol)
             except Exception:
                 log.exception("Snapshot fetch failed: %s", symbol)
+            try:
+                funding, oi_history = await asyncio.gather(
+                    api.funding_rate_history(symbol, limit=500),
+                    api.open_interest_history(symbol, period="1h", limit=500),
+                    return_exceptions=True,
+                )
+                if isinstance(funding, Exception):
+                    log.warning("%s funding history unavailable: %s", symbol, funding)
+                else:
+                    store.save_funding_rates(funding)
+                    log.info("%s stored %d funding observations", symbol, len(funding))
+                if isinstance(oi_history, Exception):
+                    log.warning("%s open-interest history unavailable: %s", symbol, oi_history)
+                else:
+                    store.save_open_interest_history(oi_history, period="1h")
+                    log.info("%s stored %d hourly open-interest observations", symbol, len(oi_history))
+            except Exception:
+                log.exception("Historical futures data failed: %s", symbol)
             await asyncio.sleep(.3)
 
 async def loop():
