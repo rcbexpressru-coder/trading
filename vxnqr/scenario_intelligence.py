@@ -100,8 +100,6 @@ def build_conditional_scenarios(
 
     scenarios = []
     bullish_status = "TRIGGERED" if close > upper_trigger else "WAITING_FOR_TRIGGER"
-    if close < resistance - 0.5 * atr:
-        bullish_status = "INVALIDATED_FOR_NOW"
     scenarios.append({
         "scenario": "UPSIDE_RANGE_EXPANSION", "direction": "UPSIDE",
         "status": bullish_status, "trigger": upper_trigger,
@@ -112,8 +110,6 @@ def build_conditional_scenarios(
         "evidence": f"Prior resistance {resistance:.8g}; EMA stack {'bullish' if ema20 and ema50 and ema200 and close > ema20 > ema50 > ema200 else 'not fully bullish'}; RSI {rsi:.1f}" if rsi is not None else f"Prior resistance {resistance:.8g}; EMA stack evaluated",
     })
     bearish_status = "TRIGGERED" if close < lower_trigger else "WAITING_FOR_TRIGGER"
-    if close > support + 0.5 * atr:
-        bearish_status = "INVALIDATED_FOR_NOW"
     scenarios.append({
         "scenario": "DOWNSIDE_RANGE_EXPANSION", "direction": "DOWNSIDE",
         "status": bearish_status, "trigger": lower_trigger,
