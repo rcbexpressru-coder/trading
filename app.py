@@ -17,7 +17,8 @@ from vxnqr.confluence import analyze_confluence
 from vxnqr.research import evaluate_confluence_history
 from vxnqr.regime import classify_market_regime, evaluate_regime_conditioned_history
 from vxnqr.validation import evaluate_anomaly_history
-from vxnqr.unified_intelligence import build_market_intelligence_matrix\nfrom vxnqr.order_flow import analyze_taker_flow, analyze_order_book, summarize_liquidations
+from vxnqr.unified_intelligence import build_market_intelligence_matrix
+from vxnqr.order_flow import analyze_taker_flow, analyze_order_book, summarize_liquidations
 from vxnqr.exchange import PublicFuturesClient
 from vxnqr.indicators import add_indicators
 from vxnqr.intelligence import analyze_multi_timeframe, analyze_timeframe

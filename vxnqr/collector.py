@@ -1,7 +1,9 @@
 import argparse
 import asyncio
 import logging
-import time\nimport json\nimport aiohttp
+import time
+import json
+import aiohttp
 
 from .config import SETTINGS
 from .exchange import PublicFuturesClient
@@ -110,7 +112,12 @@ def main():
     a = p.parse_args()
     if a.loop and (a.symbols or a.timeframes):
         p.error("--loop uses automatic universe and .env defaults; do not pass overrides")
-    if a.loop:\n        async def run_services():\n            await asyncio.gather(loop(), liquidation_stream())\n        asyncio.run(run_services())\n    else:\n        asyncio.run(collect_once(a.symbols, a.timeframes))
+    if a.loop:
+        async def run_services():
+            await asyncio.gather(loop(), liquidation_stream())
+        asyncio.run(run_services())
+    else:
+        asyncio.run(collect_once(a.symbols, a.timeframes))
 
 
 if __name__ == "__main__":
