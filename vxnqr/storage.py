@@ -1,4 +1,5 @@
 import sqlite3
+import json
 from pathlib import Path
 from datetime import datetime, timezone
 
@@ -23,6 +24,12 @@ CREATE TABLE IF NOT EXISTS open_interest_history (
  symbol TEXT NOT NULL, period TEXT NOT NULL, timestamp TEXT NOT NULL,
  sum_open_interest REAL, sum_open_interest_value REAL,
  PRIMARY KEY(symbol, period, timestamp));
+CREATE TABLE IF NOT EXISTS anomaly_events (
+ id INTEGER PRIMARY KEY AUTOINCREMENT, symbol TEXT NOT NULL, source_time TEXT NOT NULL,
+ first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL, level TEXT NOT NULL,
+ score INTEGER NOT NULL, coverage INTEGER NOT NULL, explanation TEXT NOT NULL,
+ components_json TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
+ UNIQUE(symbol, source_time));
 """
 
 
@@ -104,6 +111,45 @@ class MarketStore:
                 VALUES(?,?,?,?,?)""",
                 rows,
             )
+
+
+    def sync_anomaly_events(self, records, symbols, observed_at=None):
+        """Persist current alerts and mark prior events inactive when no longer present."""
+        observed = observed_at or datetime.now(timezone.utc).isoformat()
+        symbols = list(dict.fromkeys(symbols))
+        if not symbols:
+            return
+        placeholders = ",".join("?" for _ in symbols)
+        with self.connect() as c:
+            c.execute(f"UPDATE anomaly_events SET active=0 WHERE symbol IN ({placeholders})", symbols)
+            for record in records:
+                result = record["result"]
+                components = json.dumps(result.get("components", []), separators=(",", ":"))
+                c.execute(
+                    """INSERT INTO anomaly_events
+                    (symbol,source_time,first_seen_at,last_seen_at,level,score,coverage,explanation,components_json,active)
+                    VALUES(?,?,?,?,?,?,?,?,?,1)
+                    ON CONFLICT(symbol,source_time) DO UPDATE SET
+                    last_seen_at=excluded.last_seen_at, level=excluded.level, score=excluded.score,
+                    coverage=excluded.coverage, explanation=excluded.explanation,
+                    components_json=excluded.components_json, active=1""",
+                    (record["symbol"], str(record["source_time"]), observed, observed,
+                     result["level"], int(result["score"]), int(result["coverage"]),
+                     result["explanation"], components),
+                )
+
+    def anomaly_events(self, limit=200, active_only=False):
+        """Return recent persisted anomaly events, newest first."""
+        query = "SELECT * FROM anomaly_events"
+        if active_only:
+            query += " WHERE active=1"
+        query += " ORDER BY last_seen_at DESC LIMIT ?"
+        with self.connect() as c:
+            frame = pd.read_sql_query(query, c, params=(int(limit),))
+        if not frame.empty:
+            frame["components"] = frame["components_json"].map(lambda value: json.loads(value) if value else [])
+            frame["active"] = frame["active"].astype(bool)
+        return frame
 
     def candles(self, symbol, timeframe, limit=300):
         with self.connect() as c:
