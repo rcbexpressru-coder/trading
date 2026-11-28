@@ -20,10 +20,10 @@ def test_return_matrix_preserves_flat_and_excludes_missing_active_outcome():
     first_time = details["event_time"].min()
     details = details.loc[~((details["strategy"] == "A") & (details["event_time"] == first_time))]
     missing_time = pd.Timestamp("2025-01-03T00:00:00Z")
-    details = pd.concat([details, pd.DataFrame([{
+    details.loc[len(details)] = {
         "strategy": "A", "event_time": missing_time,
-        "direction": 1, "net_4h_pct": None,
-    }])], ignore_index=True)
+        "direction": 1, "net_4h_pct": float("nan"),
+    }
     matrix, active = build_strategy_return_matrix(details, 4)
     assert matrix.loc[first_time, "A"] == 0.0
     assert not active.loc[first_time, "A"]
