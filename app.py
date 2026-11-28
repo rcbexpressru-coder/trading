@@ -217,9 +217,9 @@ for regime_symbol, regime_result in list(regime_by_symbol.items()):
             row["VXNQR regime"] = regime_by_symbol[regime_symbol]["state"]
             break
 
+for matrix_symbol in matrix_inputs:
+    matrix_inputs[matrix_symbol]["regime"] = regime_by_symbol.get(matrix_symbol, matrix_inputs[matrix_symbol]["regime"])
 matrix_result = build_market_intelligence_matrix(matrix_inputs, generated_at=datetime.now(timezone.utc).isoformat())
-for row in matrix_result["rows"]:
-    row["regime"] = regime_by_symbol.get(row["symbol"], {}).get("state", row["regime"])
 matrix_frame = matrix_result["frame"]
 if not matrix_frame.empty:
     matrix_frame = matrix_frame.copy()

@@ -6,6 +6,8 @@ weighted evidence balances, never probabilities, forecasts, or trade signals.
 from __future__ import annotations
 
 import math
+
+import pandas as pd
 from typing import Any
 
 
@@ -143,6 +145,6 @@ def build_market_intelligence_matrix(inputs: dict[str, dict], generated_at: str 
             "missing_domains": [name for name, present in domains.items() if not present],
             "generated_at": generated_at,
         })
-    frame = __import__("pandas").DataFrame(rows)
+    frame = pd.DataFrame(rows)
     return {"rows": rows, "frame": frame, "symbols": len(rows),
             "low_evidence": sum(row["assessment"] == "LOW_EVIDENCE" for row in rows)}

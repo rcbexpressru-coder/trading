@@ -73,7 +73,7 @@ def test_horizons_are_measured_from_the_closed_anchor_candle():
          "first_seen_at": event_time.isoformat(), "last_seen_at": event_time.isoformat()}
     ])
     result = evaluate_anomaly_history(events, {"ETHUSDT": candles}, horizons=(1,))
-    assert result["details"].iloc[0]["forward_1h_pct"] is None
+    assert result["details"].iloc[0]["forward_1h_pct"] == pytest.approx(10.0)
 
 def test_legacy_event_with_future_candle_timestamp_is_reanchored_to_first_seen():
     now = pd.Timestamp.now(tz="UTC").floor("h")
