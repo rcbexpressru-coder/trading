@@ -12,6 +12,7 @@ from vxnqr.anomaly import assess_market_anomaly
 from vxnqr.advanced_intelligence import analyze_cross_asset_relationships, analyze_volatility_clustering, summarize_market_stress
 from vxnqr.adaptive_intelligence import analyze_adaptive_volume
 from vxnqr.price_action import calculate_fibonacci_levels, detect_candlestick_patterns
+from vxnqr.auction_intelligence import calculate_rolling_vwap, calculate_volume_profile, identify_price_zones
 from vxnqr.validation import evaluate_anomaly_history
 from vxnqr.exchange import PublicFuturesClient
 from vxnqr.indicators import add_indicators
@@ -462,6 +463,27 @@ for symbol in symbols:
                 for item in fib["levels"]
             ]
             st.dataframe(pd.DataFrame(fib_rows), width="stretch", hide_index=True)
+        st.markdown("**Auction structure: VWAP, volume profile and price zones**")
+        vwap = calculate_rolling_vwap(data, window=100)
+        profile = calculate_volume_profile(data, bins=30)
+        zones = identify_price_zones(data)
+        a1, a2, a3 = st.columns(3)
+        a1.metric("Rolling VWAP (100 bars)", "—" if vwap["vwap"] is None else f'{vwap["vwap"]:,.6g}',
+                  "Insufficient / zero volume" if vwap["distance_pct"] is None else f'{vwap["distance_pct"]:+.2f}% vs close')
+        a2.metric("Volume POC (approx.)", "—" if profile["poc"] is None else f'{profile["poc"]:,.6g}')
+        a3.metric("70% value area", "—" if profile["value_area_low"] is None else
+                  f'{profile["value_area_low"]:,.6g} – {profile["value_area_high"]:,.6g}')
+        if zones["zones"]:
+            zone_rows = [{
+                "Zone": item["type"], "Lower": item["low"], "Upper": item["high"],
+                "Midpoint": item["mid"], "Pivot touches": item["touches"],
+                "Distance from close (%)": item["distance_pct"],
+                "Repeated-level pool": item["liquidity_pool"],
+            } for item in zones["zones"]]
+            st.dataframe(pd.DataFrame(zone_rows), width="stretch", hide_index=True)
+        else:
+            st.info("No repeated confirmed swing-price clusters meet the current tolerance.")
+        st.caption("Volume profile allocates each candle's volume to its typical-price bin (an OHLCV approximation, not tick-level volume-at-price). VWAP is rolling over the latest 100 closed bars. Zones use confirmed pivots; repeated levels are observed liquidity pools, not guaranteed targets.")
         st.markdown("**Candlestick pattern observations**")
         patterns = detect_candlestick_patterns(data, lookback=8)
         if patterns.empty:
@@ -486,6 +508,17 @@ for symbol in symbols:
             row_heights=[0.60, 0.18, 0.22],
             subplot_titles=("Price, EMA and Bollinger Bands", "RSI (14)", "MACD (12, 26, 9)")
         )
+        if vwap["vwap"] is not None:
+            # Display the current rolling VWAP as a horizontal price reference.
+            fig.add_hline(y=vwap["vwap"], line_dash="dash", line_width=1,
+                          annotation_text="Rolling VWAP", row=1, col=1)
+        if profile["poc"] is not None:
+            fig.add_hline(y=profile["poc"], line_dash="dot", line_width=1,
+                          annotation_text="Volume POC", row=1, col=1)
+        for zone in zones["zones"][:8]:
+            fig.add_hrect(y0=zone["low"], y1=zone["high"], opacity=0.10,
+                          line_width=0, annotation_text=f'{zone["type"]} ({zone["touches"]})',
+                          row=1, col=1)
         fig.add_trace(go.Candlestick(
             x=data.open_time, open=data.open, high=data.high, low=data.low,
             close=data.close, name="Price"

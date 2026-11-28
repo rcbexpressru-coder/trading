@@ -132,3 +132,14 @@ The technical-analysis view now includes two rule-based descriptive modules:
 - **Candlestick observations:** detects doji, hammer-shaped and shooting-star-shaped candles, bullish/bearish engulfing, inside bars, and simple morning/evening-star geometries. Each row includes the candle timestamp and a plain-language geometric definition. These labels do not establish trend context or predict subsequent direction.
 
 Both modules exclude incomplete candles and validate OHLC geometry. Pattern interpretation is context-dependent; empirical performance must be assessed by asset, timeframe and regime before any claim of predictive usefulness.
+
+
+## Stage 5 — auction and price-location intelligence
+
+The technical-analysis view adds three explainable layers, all calculated from fully closed OHLCV candles:
+
+- **Rolling VWAP (100 bars):** volume-weighted typical price across the latest 100 closed bars, plus the current close's percentage distance from it. This is a rolling window, not an exchange session VWAP.
+- **Approximate volume profile:** each candle's reported volume is assigned to the price bin containing its typical price. The dashboard reports the point of control (POC) and a contiguous 70% value area grown from the highest-volume bin. Because Binance kline data does not include trade-by-trade volume-at-price, this is an OHLCV approximation, not a true footprint or exchange volume profile.
+- **Swing reaction zones:** confirmed swing highs and lows are clustered by a configurable percentage tolerance. Repeated clusters are marked as observed equal-high/equal-low liquidity pools. These are historical price structures, not resting-order measurements or guaranteed future targets.
+
+The chart overlays rolling VWAP, approximate POC, and the nearest confirmed support/resistance zones. No private order-book feed, account data, or execution functionality is used.
