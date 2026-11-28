@@ -167,3 +167,12 @@ For each historical observation, the engine records the confluence state, eviden
 The summary reports sample counts, missing outcomes, directional win share, mean/median directional return and mean net return by historical state and horizon. Missing future candles remain missing. Mixed/neutral observations remain in the event ledger but do not receive an artificial bullish/bearish return.
 
 This is a fixed-rule chronological research diagnostic, not a fitted machine-learning model, full portfolio backtest, execution simulator or forecast. It does not model funding payments, intrabar path, position sizing, leverage, liquidation, market impact, actual fees, slippage or overlapping exposure. Repeated events are not independent observations; small samples and regime changes can make summary statistics unstable. Any future parameter tuning must use separate chronological training, validation and untouched test periods.
+
+
+## Stage 8 — regime-aware market intelligence
+
+The market scanner now adds a VXNQR regime label built from three transparent layers: ADX-based trend/range structure, volatility clustering relative to the asset's own history, and optional anomaly/broad-market stress context. Labels include TRENDING_UP, TRENDING_DOWN, RANGE_BOUND, HIGH_VOLATILITY, STRESSED, TRANSITION and INSUFFICIENT_DATA. Stress takes precedence only when severe anomaly/stress context is combined with volatility expansion; high volatility is kept distinct from directional trend. The dashboard shows the underlying inputs and universe regime breadth so the label is auditable.
+
+The historical regime research panel reconstructs each regime from the 1h candles available at that event timestamp, then measures subsequent 1h, 4h and 24h returns. It reports sample counts, missing outcomes, median return, mean absolute move and positive-return share by regime. Future candles are used only for outcomes and never for historical classification. Missing outcomes remain missing.
+
+Regime labels are heuristic context categories, not probabilities or predictions. The historical study is a descriptive conditional-return analysis, not a strategy backtest. Overlapping observations are not independent; thresholds are not optimized; and the study does not model fees, funding, slippage, leverage, liquidation, market impact or execution. Any future threshold calibration requires separate chronological training, validation and untouched test periods.

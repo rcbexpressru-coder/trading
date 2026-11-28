@@ -15,6 +15,7 @@ from vxnqr.price_action import calculate_fibonacci_levels, detect_candlestick_pa
 from vxnqr.auction_intelligence import calculate_rolling_vwap, calculate_volume_profile, identify_price_zones
 from vxnqr.confluence import analyze_confluence
 from vxnqr.research import evaluate_confluence_history
+from vxnqr.regime import classify_market_regime, evaluate_regime_conditioned_history
 from vxnqr.validation import evaluate_anomaly_history
 from vxnqr.exchange import PublicFuturesClient
 from vxnqr.indicators import add_indicators
@@ -110,6 +111,7 @@ anomaly_records = []
 anomaly_by_symbol = {}
 volatility_clusters = {}
 confluence_by_symbol = {}
+regime_by_symbol = {}
 for scan_symbol in universe_choices:
     one_hour_candles = store.candles(scan_symbol, "1h", 500)
     scan_1h[scan_symbol] = one_hour_candles
@@ -139,6 +141,10 @@ for scan_symbol in universe_choices:
         "4h": store.candles(scan_symbol, "4h", 500),
     })
     confluence_by_symbol[scan_symbol] = confluence
+    regime_context = classify_market_regime(
+        scan_1h[scan_symbol], anomaly_level=anomaly["level"]
+    )
+    regime_by_symbol[scan_symbol] = regime_context
     latest_closed = one_hour_candles.iloc[-1]["close_time"] if not one_hour_candles.empty else datetime.now(timezone.utc).isoformat()
     if anomaly["level"] in {"WATCH", "ELEVATED", "HIGH"}:
         anomaly_records.append({"symbol": scan_symbol, "source_time": latest_closed, "result": anomaly})
@@ -163,6 +169,7 @@ for scan_symbol in universe_choices:
         "NATR %": volatility["natr_pct"],
         "Volatility percentile": volatility["percentile"],
         "Market regime": regime["regime"],
+        "VXNQR regime": regime_context["state"],
         "ADX": regime["adx"],
         "Spread bps": liquidity["spread_bps"],
         "Liquidity": liquidity["state"],
@@ -250,6 +257,59 @@ if not scan_frame.empty:
 else:
     st.info("No eligible contracts were discovered.")
 
+
+
+st.subheader("Stage 8 — regime-aware intelligence")
+st.caption(
+    "A contextual classification combining ADX trend structure, volatility clustering and anomaly/stress context. "
+    "Regime labels describe the observed environment; they are not predictions."
+)
+regime_rows = []
+for symbol, result in regime_by_symbol.items():
+    regime_rows.append({
+        "Symbol": symbol, "VXNQR regime": result["state"],
+        "Trend context": result["trend_state"],
+        "Volatility clustering": result["volatility_state"],
+        "ADX": result["adx"], "Volatility ratio": result["volatility_ratio"],
+        "Historical volatility percentile": result["historical_volatility_percentile"],
+        "Stress context": result["stress_context"],
+        "Evidence": " · ".join(result["evidence"]),
+    })
+if regime_rows:
+    st.dataframe(pd.DataFrame(regime_rows), width="stretch", hide_index=True)
+regime_counts = pd.Series([item["state"] for item in regime_by_symbol.values()]).value_counts()
+if not regime_counts.empty:
+    st.markdown("**Current universe regime breadth**")
+    st.dataframe(regime_counts.rename_axis("Regime").reset_index(name="Symbols"),
+                 width="stretch", hide_index=True)
+with st.expander("Historical regime-conditioned research", expanded=False):
+    regime_symbol = st.selectbox("Research symbol for regime history", symbols,
+                                 key="vxnqr_regime_research_symbol")
+    regime_step = st.selectbox("Regime sampling interval (hours)", [1, 2, 4, 6, 12],
+                               index=2, key="vxnqr_regime_research_step")
+    if st.button("Evaluate historical market regimes", key="vxnqr_run_regime_research"):
+        with st.spinner("Reconstructing historical regimes from information available at each timestamp..."):
+            regime_result = evaluate_regime_conditioned_history(
+                store.candles(regime_symbol, "1h", 1000),
+                step=int(regime_step), max_events=100,
+            )
+        if regime_result["insufficient_history"]:
+            st.warning("At least 215 closed 1h candles are required for regime research.")
+        elif regime_result["details"].empty:
+            st.info("No eligible historical regime observations.")
+        else:
+            st.metric("Historical regime observations", regime_result["observations"])
+            st.dataframe(regime_result["summary"], width="stretch", hide_index=True)
+            st.dataframe(regime_result["details"], width="stretch", hide_index=True)
+            st.download_button(
+                "Export regime research CSV", regime_result["details"].to_csv(index=False),
+                file_name=f"{regime_symbol}_regime_history.csv", mime="text/csv",
+            )
+            st.caption(
+                "Forward returns are descriptive outcomes conditioned on the regime observed at each event. "
+                "This is not a strategy backtest. Regime thresholds are fixed heuristics, not learned probabilities; "
+                "overlapping observations are not independent."
+            )
 
 st.subheader("Historical anomaly validation")
 st.caption(
