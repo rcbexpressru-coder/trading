@@ -5,9 +5,7 @@ from vxnqr.config import SETTINGS
 from vxnqr.storage import MarketStore
 from vxnqr.regime import classify_market_regime
 from vxnqr.order_flow import analyze_order_book, summarize_liquidations
-from vxnqr.market_intelligence import analyze_liquidity, analyze_futures_positioning
-from vxnqr.advanced_intelligence import analyze_volatility_clustering
-from vxnqr.anomaly import assess_market_anomaly
+from vxnqr.market_intelligence import (analyze_liquidity, analyze_futures_positioning,\n    analyze_volume_activity, analyze_volatility, analyze_funding_activity)\nfrom vxnqr.advanced_intelligence import analyze_volatility_clustering\nfrom vxnqr.anomaly import assess_market_anomaly
 from vxnqr.next_intelligence import (
     regime_transition_history, assess_market_fragility,
     relationship_graph, adaptive_evidence_audit,
@@ -54,9 +52,7 @@ for symbol, frame in candles.items():
     volatility = analyze_volatility_clustering(frame)
     positioning = analyze_futures_positioning(frame, store.open_interest_history(symbol, period="1h", limit=500),
                                                snapshot.get("funding_rate"), lookback=24)
-    anomaly = {"level": "INSUFFICIENT_DATA"}
-    volume = {"state": "INSUFFICIENT_DATA"}
-    fragility = assess_market_fragility(symbol, liquidity, volatility, anomaly, positioning)
+    volume = analyze_volume_activity(frame, lookback=20)\n    volatility_context = analyze_volatility(frame, period=14, lookback=100)\n    funding = analyze_funding_activity(store.funding_history(symbol, limit=100), lookback=20, min_observations=8)\n    anomaly = assess_market_anomaly(volume, volatility_context, liquidity, positioning, funding)\n    liquidation = summarize_liquidations(store.liquidation_events(symbol, limit=2000), minutes=15)\n    fragility = assess_market_fragility(symbol, liquidity, volatility, anomaly, positioning, liquidation=liquidation)
     fragility_rows.append({"Symbol": symbol, "Fragility state": fragility["state"],
                            "Attention score": fragility["score"], "Coverage": f'{fragility["coverage"]}/{fragility["coverage_total"]}',
                            "Missing domains": ", ".join(fragility["missing"])})
