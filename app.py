@@ -11,6 +11,7 @@ from vxnqr.config import SETTINGS
 from vxnqr.anomaly import assess_market_anomaly
 from vxnqr.advanced_intelligence import analyze_cross_asset_relationships, analyze_volatility_clustering, summarize_market_stress
 from vxnqr.adaptive_intelligence import analyze_adaptive_volume
+from vxnqr.price_action import calculate_fibonacci_levels, detect_candlestick_patterns
 from vxnqr.validation import evaluate_anomaly_history
 from vxnqr.exchange import PublicFuturesClient
 from vxnqr.indicators import add_indicators
@@ -447,6 +448,30 @@ for symbol in symbols:
             continue
 
         data = add_market_structure(add_indicators(closed))
+        st.markdown("**Swing-anchored Fibonacci map**")
+        fib = calculate_fibonacci_levels(data)
+        if fib["state"] != "READY":
+            st.info("Fibonacci levels need two confirmed alternating swing pivots in the selected timeframe.")
+        else:
+            st.caption(
+                f'{fib["direction"]} impulse • swing low {fib["swing_low"]:,.6g} • '
+                f'swing high {fib["swing_high"]:,.6g} • range {fib["swing_size_pct"]:.2f}%'
+            )
+            fib_rows = [
+                {"Level type": item["type"], "Ratio": f'{item["ratio"]:.1%}', "Price": item["price"]}
+                for item in fib["levels"]
+            ]
+            st.dataframe(pd.DataFrame(fib_rows), width="stretch", hide_index=True)
+        st.markdown("**Candlestick pattern observations**")
+        patterns = detect_candlestick_patterns(data, lookback=8)
+        if patterns.empty:
+            st.info("No rule-defined patterns detected in the recent closed candles.")
+        else:
+            pattern_view = patterns.copy()
+            pattern_view["open_time"] = pd.to_datetime(pattern_view["open_time"], utc=True, errors="coerce")
+            pattern_view.columns = ["Candle time (UTC)", "Pattern", "Geometric definition", "Context"]
+            st.dataframe(pattern_view, width="stretch", hide_index=True)
+        latest = data.iloc[-1]
         latest = data.iloc[-1]
         m1, m2, m3, m4, m5 = st.columns(5)
         m1.metric("Close", f"{latest['close']:,.4f}")

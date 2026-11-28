@@ -122,3 +122,13 @@ The scanner now includes an asset-specific adaptive volume diagnostic. For each 
 At least 30 prior ratio observations are required. Incomplete candles, zero/invalid reference medians, and insufficient histories are not silently imputed. A zero-MAD baseline is handled explicitly. The labels NORMAL, ELEVATED and SPIKE describe relative volume unusualness for that asset; they are not probabilities, forecasts or trade instructions.
 
 This is the first adaptive baseline module. Further adaptive thresholds should be added only with explicit timestamp alignment, no-lookahead tests, sparse-history handling and out-of-sample evaluation. Chronological walk-forward evaluation is preferred over randomly shuffled time-series splits; backtest selection and look-ahead bias remain material risks.
+
+
+## Stage 4 price-action research primitives
+
+The technical-analysis view now includes two rule-based descriptive modules:
+
+- **Fibonacci map:** uses the latest two confirmed alternating swing pivots produced by the existing delayed-pivot market-structure module. It reports 23.6%, 38.2%, 50%, 61.8%, and 78.6% retracements plus 127.2%, 161.8%, 200%, and 261.8% extensions. The impulse direction is determined by pivot order. Levels are unavailable until two valid pivots exist; no pivots are inferred from future bars.
+- **Candlestick observations:** detects doji, hammer-shaped and shooting-star-shaped candles, bullish/bearish engulfing, inside bars, and simple morning/evening-star geometries. Each row includes the candle timestamp and a plain-language geometric definition. These labels do not establish trend context or predict subsequent direction.
+
+Both modules exclude incomplete candles and validate OHLC geometry. Pattern interpretation is context-dependent; empirical performance must be assessed by asset, timeframe and regime before any claim of predictive usefulness.
