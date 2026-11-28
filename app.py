@@ -10,11 +10,12 @@ from streamlit_autorefresh import st_autorefresh
 from vxnqr.config import SETTINGS
 from vxnqr.exchange import PublicFuturesClient
 from vxnqr.indicators import add_indicators
+from vxnqr.market_structure import add_market_structure
 from vxnqr.storage import MarketStore
 
 st.set_page_config(page_title="VXNQR Crypto Intelligence", page_icon="📡", layout="wide")
 st.title("VXNQR :: Crypto Intelligence Engine")
-st.caption("Stage 2.1 — descriptive technical analysis • public data only • read-only")
+st.caption("Stage 2 — descriptive technical analysis and market structure • public data only • read-only")
 
 with st.sidebar:
     choices = list(dict.fromkeys(SETTINGS.symbols + ("BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT")))
@@ -86,13 +87,15 @@ for symbol in symbols:
             st.warning("No fully closed candles are available yet.")
             continue
 
-        data = add_indicators(closed)
+        data = add_market_structure(add_indicators(closed))
         latest = data.iloc[-1]
-        m1, m2, m3, m4 = st.columns(4)
+        m1, m2, m3, m4, m5 = st.columns(5)
         m1.metric("Close", f"{latest['close']:,.4f}")
         m2.metric("RSI (14)", "—" if pd.isna(latest["rsi_14"]) else f"{latest['rsi_14']:.2f}")
         m3.metric("ATR (14)", "—" if pd.isna(latest["atr_14"]) else f"{latest['atr_14']:,.4f}")
         m4.metric("EMA 20", "—" if pd.isna(latest["ema_20"]) else f"{latest['ema_20']:,.4f}")
+        recent_events = data.loc[data["structure_event"].notna(), "structure_event"]
+        m5.metric("Latest structure", recent_events.iloc[-1] if not recent_events.empty else "No break")
 
         fig = make_subplots(
             rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.035,
@@ -110,6 +113,22 @@ for symbol in symbols:
             fig.add_trace(go.Scatter(
                 x=data.open_time, y=data[column], name=label, mode="lines",
                 line={"width": 1}
+            ), row=1, col=1)
+        fig.add_trace(go.Scatter(
+            x=data.open_time, y=data["swing_high"], name="Confirmed swing high",
+            mode="markers", marker={"symbol": "triangle-down", "size": 9}
+        ), row=1, col=1)
+        fig.add_trace(go.Scatter(
+            x=data.open_time, y=data["swing_low"], name="Confirmed swing low",
+            mode="markers", marker={"symbol": "triangle-up", "size": 9}
+        ), row=1, col=1)
+        event_rows = data[data["structure_event"].notna()]
+        if not event_rows.empty:
+            fig.add_trace(go.Scatter(
+                x=event_rows.open_time, y=event_rows.close,
+                text=event_rows.structure_event, name="Structure break",
+                mode="markers+text", textposition="top center",
+                marker={"symbol": "diamond", "size": 9}
             ), row=1, col=1)
 
         fig.add_trace(go.Scatter(
@@ -139,7 +158,7 @@ for symbol in symbols:
         st.plotly_chart(fig, width="stretch")
 
         st.download_button(
-            f"Export {symbol} {tf} indicator CSV", data.to_csv(index=False),
+            f"Export {symbol} {tf} analysis CSV", data.to_csv(index=False),
             file_name=f"{symbol}_{tf}_indicators.csv", mime="text/csv"
         )
 
