@@ -6,9 +6,10 @@ from vxnqr.forensics import detect_market_moves, replay_event, audit_market_move
 def _candles(count=80):
     times = pd.date_range("2026-01-01", periods=count, freq="h", tz="UTC")
     close = [100.0] * count
-    # One clean 4-hour +5% move.
-    for index, value in zip(range(40, 45), [101.0, 102.0, 103.0, 104.0, 105.0]):
+    # One clean 4-hour +5% move, followed by consolidation (no reversal).
+    for index, value in zip(range(41, 45), [101.25, 102.5, 103.75, 105.0]):
         close[index] = value
+    close[45:] = [105.0] * (count - 45)
     return pd.DataFrame({"close_time": times, "close": close})
 
 
