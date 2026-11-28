@@ -42,7 +42,7 @@ Configure these values in `.env`:
 - `VXNQR_SYMBOLS`: core symbols always retained in the universe.
 - `VXNQR_MAX_SYMBOLS`: maximum number of symbols collected and shown (default 20; maximum 100).
 - `VXNQR_MIN_QUOTE_VOLUME`: minimum 24-hour quote volume in USDT for additional discovered symbols (default 10,000,000).
-- `VXNQR_TIMEFRAMES`: collection timeframes (default 1m, 5m, 15m, 1h, 4h).
+- `VXNQR_TIMEFRAMES`: collection timeframes (default 1m, 5m, 15m, 1h, 4h).\n- `VXNQR_POLL_SECONDS`: delay after each complete collection cycle (default 60 seconds).\n- `VXNQR_HISTORY_REFRESH_SECONDS`: refresh slower funding/open-interest history every 30 minutes by default (minimum 5 minutes).
 
 The dashboard provides a market-wide scanner using stored 1h/4h data. Select symbols in the sidebar to inspect individual charts and multi-timeframe detail. Newly discovered symbols may show “Collecting / insufficient” until enough closed candles have been stored.
 
