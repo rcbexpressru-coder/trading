@@ -36,3 +36,28 @@ def test_existing_snapshot_table_is_migrated(tmp_path):
     with sqlite3.connect(db_path) as connection:
         columns = {row[1] for row in connection.execute("PRAGMA table_info(snapshots)")}
     assert {"open_interest", "basis_bps"}.issubset(columns)
+
+
+
+def test_anomaly_events_persist_and_resolve(tmp_path):
+    store = MarketStore(tmp_path / "anomalies.db")
+    event = {
+        "symbol": "BTCUSDT",
+        "source_time": "2026-11-28T12:59:59+00:00",
+        "result": {
+            "level": "ELEVATED", "score": 45, "coverage": 3,
+            "explanation": "Volume spike; High volatility",
+            "components": [{"name": "volume", "points": 30, "evidence": "Volume spike"}],
+        },
+    }
+    store.sync_anomaly_events([event], ["BTCUSDT", "ETHUSDT"])
+    active = store.anomaly_events(active_only=True)
+    assert len(active) == 1
+    assert active.iloc[0]["symbol"] == "BTCUSDT"
+    assert active.iloc[0]["components"][0]["name"] == "volume"
+
+    store.sync_anomaly_events([], ["BTCUSDT", "ETHUSDT"])
+    assert store.anomaly_events(active_only=True).empty
+    history = store.anomaly_events(active_only=False)
+    assert len(history) == 1
+    assert not bool(history.iloc[0]["active"])
