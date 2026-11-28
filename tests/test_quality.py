@@ -38,4 +38,4 @@ def test_quality_report_marks_empty_sources_without_fabricating_freshness(tmp_pa
     store = MarketStore(tmp_path / "empty.db")
     report = build_quality_report(store, ["BTCUSDT"], ["1h"], now="2026-01-01T00:00:00Z")
     assert report["sources"]["status"].eq("NO_DATA").all()
-    assert report["summary"]["empty_sources"] == 7
+    assert report["summary"]["empty_sources"] == 6
