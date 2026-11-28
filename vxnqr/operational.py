@@ -9,7 +9,7 @@ SOURCE_STALE_SECONDS = {"klines":900,"market_snapshot":900,"funding_history":720
 def build_operational_report(records, now=None):
     now = pd.Timestamp(now or datetime.now(timezone.utc))
     now = now.tz_localize("UTC") if now.tzinfo is None else now.tz_convert("UTC")
-    frame = pd.DataFrame(records or [])
+    frame = records.copy() if isinstance(records, pd.DataFrame) else pd.DataFrame(records or [])
     if frame.empty:
         return {"schema_version":SCHEMA_VERSION,"status":"NO_TELEMETRY","source_count":0,"healthy_sources":0,"degraded_sources":0,"stale_sources":0,"never_successful_sources":0,"total_failures":0,"sources":[],"limitations":["No collector telemetry exists yet; start the collector.","This is local process telemetry, not proof of exchange availability or data correctness."]}
     rows=[]

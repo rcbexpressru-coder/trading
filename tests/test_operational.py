@@ -28,3 +28,9 @@ def test_never_successful_is_critical():
     now=datetime(2026,1,1,tzinfo=timezone.utc)
     r=build_operational_report([{"source":"force_order_stream","last_observed_at":now.isoformat(),"last_success_at":None,"status":"ERROR","consecutive_failures":1,"failure_count":1}],now)
     assert r["status"]=="CRITICAL" and r["never_successful_sources"]==1
+
+
+def test_empty_dataframe_telemetry_is_handled():
+    import pandas as pd
+    report=build_operational_report(pd.DataFrame())
+    assert report["status"]=="NO_TELEMETRY"
