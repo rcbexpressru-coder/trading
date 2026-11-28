@@ -113,10 +113,10 @@ def build_market_intelligence_matrix(inputs: dict[str, dict], generated_at: str 
 
         if available < 3:
             assessment = "LOW_EVIDENCE"
+        elif conflicts:
+            assessment = "DIRECTIONAL_CONFLICT"
         elif len(risk_flags) >= 3:
             assessment = "ELEVATED_CONTEXT_RISK"
-        elif direction_state in {"BULLISH_LEAN", "BEARISH_LEAN"} and conflicts:
-            assessment = "DIRECTIONAL_CONFLICT"
         elif direction_state in {"BULLISH_LEAN", "BEARISH_LEAN"}:
             assessment = "DIRECTIONAL_LEAN"
         elif risk_flags:
