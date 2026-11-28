@@ -22,7 +22,7 @@ def test_matrix_combines_directional_evidence_and_context():
     row = result["rows"][0]
     assert row["direction"] == "BULLISH_LEAN"
     assert row["assessment"] == "DIRECTIONAL_LEAN"
-    assert row["coverage"] == 8
+    assert row["coverage"] == 9
     assert row["coverage_pct"] == 100.0
 
 
@@ -57,3 +57,12 @@ def test_matrix_marks_low_coverage_without_fabricating_direction():
     assert row["assessment"] == "LOW_EVIDENCE"
     assert row["direction"] == "UNRESOLVED"
     assert row["coverage"] == 0
+
+
+def test_volatility_is_counted_in_coverage_and_missing_volatility_is_visible():
+    item = _base()
+    item.pop("volatility")
+    row = build_market_intelligence_matrix({"BTCUSDT": item})["rows"][0]
+    assert row["coverage_total"] == 9
+    assert row["coverage"] == 8
+    assert "volatility" in row["missing_domains"]

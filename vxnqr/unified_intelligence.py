@@ -48,6 +48,7 @@ def build_market_intelligence_matrix(inputs: dict[str, dict], generated_at: str 
             "funding": funding.get("state") not in (None, "INSUFFICIENT_DATA", "UNAVAILABLE"),
             "volume": volume.get("state") not in (None, "INSUFFICIENT_DATA"),
             "relative_strength": _number(relative.get("change_pct")) is not None,
+            "volatility": volatility.get("state") not in (None, "INSUFFICIENT_DATA", "UNAVAILABLE"),
         }
         available = sum(domains.values())
         evidence, conflicts, risk_flags = [], [], []
@@ -105,10 +106,12 @@ def build_market_intelligence_matrix(inputs: dict[str, dict], generated_at: str 
         if volume_state in {"SPIKE", "ELEVATED"}:
             risk_flags.append(f"Unusual volume {volume_state}")
         if domains["volume"]:
-            evidence.append(f"Volume activity {volume_state}")
+            evidence.append(f"Adaptive volume activity {volume_state}")
         vol_state = str(volatility.get("state", "UNAVAILABLE"))
         if vol_state in {"HIGH", "EXPANDING", "EXTREME_CLUSTER"}:
             risk_flags.append(f"Volatility pressure {vol_state}")
+        if domains["volatility"]:
+            evidence.append(f"Volatility context {vol_state}")
         if domains["relative_strength"]:
             evidence.append(f"24h relative move {relative.get('change_pct')}% (universe rank {relative.get('rank', '—')})")
 
@@ -140,6 +143,7 @@ def build_market_intelligence_matrix(inputs: dict[str, dict], generated_at: str 
             "futures": participation,
             "funding": funding_state,
             "volume": volume_state,
+            "volatility": vol_state,
             "risk_flags": risk_flags,
             "conflicts": conflicts,
             "evidence": evidence,

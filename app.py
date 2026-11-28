@@ -302,7 +302,7 @@ if not matrix_frame.empty:
     matrix_columns = [
         "symbol", "assessment", "direction", "directional_balance", "coverage",
         "coverage_pct", "regime", "confluence", "anomaly", "liquidity",
-        "futures", "funding", "volume", "risk_flags", "conflicts", "missing_domains",
+        "futures", "funding", "Adaptive volume", "volatility", "risk_flags", "conflicts", "missing_domains",
     ]
     st.dataframe(matrix_frame[matrix_columns], width="stretch", hide_index=True)
     with st.expander("Stage 9 — per-symbol evidence ledger", expanded=False):
