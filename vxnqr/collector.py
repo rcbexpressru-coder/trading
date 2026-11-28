@@ -9,6 +9,7 @@ from .config import SETTINGS
 from .exchange import PublicFuturesClient
 from .storage import MarketStore
 from .memory import build_memory_record
+from .shadow import build_shadow_record
 from .universe import select_usdt_perpetuals
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -71,7 +72,10 @@ async def collect_once(symbols=None, timeframes=None, include_historical=True):
                 memory_record = build_memory_record(hourly, symbol, "1h")
                 if memory_record:
                     store.save_intelligence_memory(memory_record)
-                    log.info("%s closed-candle intelligence memory updated", symbol)
+                    shadow_record = build_shadow_record(memory_record)
+                    if shadow_record:
+                        store.save_shadow_observation(shadow_record)
+                    log.info("%s closed-candle memory and shadow ledger updated", symbol)
             except Exception:
                 log.exception("Intelligence memory update failed: %s", symbol)
             await asyncio.sleep(.3)

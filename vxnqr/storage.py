@@ -45,6 +45,14 @@ CREATE TABLE IF NOT EXISTS anomaly_events (
  score INTEGER NOT NULL, coverage INTEGER NOT NULL, explanation TEXT NOT NULL,
  components_json TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
  UNIQUE(symbol, source_time));
+CREATE TABLE IF NOT EXISTS shadow_observations (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ symbol TEXT NOT NULL, timeframe TEXT NOT NULL, source_close_time TEXT NOT NULL,
+ recorded_at TEXT NOT NULL, close REAL NOT NULL, context TEXT NOT NULL,
+ schema_version TEXT NOT NULL, payload_json TEXT NOT NULL,
+ UNIQUE(symbol, timeframe, source_close_time));
+CREATE INDEX IF NOT EXISTS idx_shadow_symbol_time
+ ON shadow_observations(symbol, timeframe, source_close_time);
 """
 
 
@@ -281,3 +289,34 @@ class MarketStore:
         if not df.empty:
             df["timestamp"] = pd.to_datetime(df["timestamp"], format="ISO8601", utc=True)
         return df
+
+    def save_shadow_observation(self, record):
+        """Persist an immutable prospective intelligence observation exactly once."""
+        payload = json.dumps(record.get("payload", {}), separators=(",", ":"), sort_keys=True)
+        with self.connect() as c:
+            c.execute(
+                """INSERT OR IGNORE INTO shadow_observations
+                (symbol,timeframe,source_close_time,recorded_at,close,context,schema_version,payload_json)
+                VALUES(?,?,?,?,?,?,?,?)""",
+                (record["symbol"], record["timeframe"], str(record["source_close_time"]),
+                 str(record["recorded_at"]), float(record["close"]), str(record["context"]),
+                 str(record.get("payload", {}).get("schema_version", "unknown")), payload),
+            )
+
+    def shadow_observations(self, symbol=None, timeframe="1h", limit=5000):
+        query = "SELECT * FROM shadow_observations WHERE timeframe=?"
+        params = [timeframe]
+        if symbol:
+            query += " AND symbol=?"
+            params.append(symbol)
+        query += " ORDER BY source_close_time DESC LIMIT ?"
+        params.append(int(limit))
+        with self.connect() as c:
+            frame = pd.read_sql_query(query, c, params=params)
+        if not frame.empty:
+            frame["source_close_time"] = pd.to_datetime(frame["source_close_time"], utc=True, errors="coerce")
+            frame["recorded_at"] = pd.to_datetime(frame["recorded_at"], utc=True, errors="coerce")
+            frame["payload"] = frame["payload_json"].map(
+                lambda value: json.loads(value) if value else {}
+            )
+        return frame
