@@ -176,3 +176,25 @@ The market scanner now adds a VXNQR regime label built from three transparent la
 The historical regime research panel reconstructs each regime from the 1h candles available at that event timestamp, then measures subsequent 1h, 4h and 24h returns. It reports sample counts, missing outcomes, median return, mean absolute move and positive-return share by regime. Future candles are used only for outcomes and never for historical classification. Missing outcomes remain missing.
 
 Regime labels are heuristic context categories, not probabilities or predictions. The historical study is a descriptive conditional-return analysis, not a strategy backtest. Overlapping observations are not independent; thresholds are not optimized; and the study does not model fees, funding, slippage, leverage, liquidation, market impact or execution. Any future threshold calibration requires separate chronological training, validation and untouched test periods.
+
+
+## Research governance, reproducibility and temporal integrity (Stages 27–36)
+
+The later research modules add controls around the analytical lifecycle:
+
+- **Stage 27 — Research governance:** register falsifiable hypotheses and preserve versioned human review decisions. Passing a gate only permits human review; it does not approve or activate a strategy.
+- **Stage 28 — Portfolio risk:** historical aligned-return correlation, drawdown, VaR and expected-shortfall diagnostics using researcher-supplied weights.
+- **Stage 29 — Snapshot vault:** immutable, idempotent closed-candle observations with schema version and SHA-256 payload digest.
+- **Stage 30 — Evidence bundles:** bounded 1h/4h candles, quote snapshots, funding, open interest, observed force-order events, anomaly history and market context are preserved with per-section hashes and explicit coverage.
+- **Stage 31 — Snapshot replay audit:** verify stored payload and section hashes, schema consistency and timestamps. This verifies evidence integrity; it does not recreate exchange state or rerun every intelligence model.
+- **Stage 32 — Portfolio stress:** concentration HHI, effective position count, covariance-based component-risk contribution and user-defined hypothetical shocks. Stress cases have no assigned probabilities.
+- **Stage 33 — Temporal integrity:** prefix-invariance checks compare indicator/structure values computed at a historical cutoff with values at that same cutoff after later candles are appended. This catches many future-leakage errors but is not a proof that every downstream model or data join is causal.
+- **Stage 34 — Experiment registry:** bind a registered hypothesis to a pinned Git commit, strategy version, parameter manifest, cost assumptions and the exact Stage 30 snapshot digest set.
+- **Stage 35 — Multi-resolution outcome audit:** compare 1h scenario outcomes with finer 5m OHLC paths; gaps remain unresolved and same-5m-bar collisions remain ambiguous.
+- **Stage 36 — Portable research export:** package standard UTC OHLCV CSV files with a manifest and SHA-256 checksums. This is a portable research format, not a native Freqtrade data-directory archive.
+
+### Freqtrade interoperability and design references
+
+VXNQR borrows engineering principles from mature research/backtesting systems: fixed historical datasets, reproducible experiment artifacts, explicit cost assumptions, lower-timeframe detail checks, and look-ahead diagnostics. See the [Freqtrade project](https://github.com/freqtrade/freqtrade), its [backtesting documentation](https://www.freqtrade.io/en/stable/backtesting/), and [strategy customization documentation](https://www.freqtrade.io/en/stable/strategy-customization/). VXNQR does not import Freqtrade code or depend on its runtime.
+
+All VXNQR modules remain public-data-only and read-only. The research weights and hypothetical shocks are not allocations or orders. No private account credentials, order placement, automated execution, or profit guarantees are part of this project. Data capture is prospective where noted; historical observations are not fabricated or backfilled.
