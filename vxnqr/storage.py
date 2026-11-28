@@ -24,6 +24,12 @@ CREATE TABLE IF NOT EXISTS open_interest_history (
  symbol TEXT NOT NULL, period TEXT NOT NULL, timestamp TEXT NOT NULL,
  sum_open_interest REAL, sum_open_interest_value REAL,
  PRIMARY KEY(symbol, period, timestamp));
+CREATE TABLE IF NOT EXISTS liquidation_events (
+ symbol TEXT NOT NULL, order_id TEXT NOT NULL, event_time TEXT NOT NULL,
+ side TEXT NOT NULL, order_type TEXT, status TEXT, original_qty REAL,
+ average_price REAL, notional_usd REAL,
+ PRIMARY KEY(symbol, order_id));
+CREATE INDEX IF NOT EXISTS idx_liquidation_time ON liquidation_events(event_time);
 CREATE TABLE IF NOT EXISTS anomaly_events (
  id INTEGER PRIMARY KEY AUTOINCREMENT, symbol TEXT NOT NULL, source_time TEXT NOT NULL,
  first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL, level TEXT NOT NULL,
@@ -78,6 +84,37 @@ class MarketStore:
                 float(premium["lastFundingRate"]), bid[0], ask[0], bid[1], ask[1], oi, basis_bps)
         with self.connect() as c:
             c.execute("INSERT INTO snapshots(symbol,captured_at,mark_price,index_price,funding_rate,best_bid,best_ask,bid_qty,ask_qty,open_interest,basis_bps) VALUES(?,?,?,?,?,?,?,?,?,?,?)", vals)
+
+    def save_liquidation_event(self, event):
+        """Persist one observed public force-order stream event idempotently."""
+        order = event.get("o", event)
+        symbol = order.get("s")
+        order_id = str(order.get("i", ""))
+        if not symbol or not order_id:
+            return
+        qty = float(order.get("q") or 0)
+        price = float(order.get("ap") or order.get("p") or 0)
+        timestamp = int(order.get("T") or event.get("E") or 0)
+        if timestamp <= 0:
+            return
+        values = (
+            symbol, order_id, _utc_iso(timestamp), str(order.get("S", "")).upper(),
+            order.get("o"), order.get("X"), qty, price, qty * price,
+        )
+        with self.connect() as c:
+            c.execute(
+                """INSERT OR IGNORE INTO liquidation_events
+                (symbol,order_id,event_time,side,order_type,status,original_qty,average_price,notional_usd)
+                VALUES(?,?,?,?,?,?,?,?,?)""", values,
+            )
+
+    def liquidation_events(self, symbol, limit=1000):
+        with self.connect() as c:
+            return pd.read_sql_query(
+                """SELECT * FROM (SELECT * FROM liquidation_events WHERE symbol=?
+                ORDER BY event_time DESC LIMIT ?) ORDER BY event_time""",
+                c, params=(symbol, int(limit)),
+            )
 
     def save_funding_rates(self, records):
         rows = [

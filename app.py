@@ -17,7 +17,7 @@ from vxnqr.confluence import analyze_confluence
 from vxnqr.research import evaluate_confluence_history
 from vxnqr.regime import classify_market_regime, evaluate_regime_conditioned_history
 from vxnqr.validation import evaluate_anomaly_history
-from vxnqr.unified_intelligence import build_market_intelligence_matrix
+from vxnqr.unified_intelligence import build_market_intelligence_matrix\nfrom vxnqr.order_flow import analyze_taker_flow, analyze_order_book, summarize_liquidations
 from vxnqr.exchange import PublicFuturesClient
 from vxnqr.indicators import add_indicators
 from vxnqr.intelligence import analyze_multi_timeframe, analyze_timeframe
@@ -28,7 +28,7 @@ from vxnqr.universe import select_usdt_perpetuals
 
 st.set_page_config(page_title="VXNQR Crypto Intelligence", page_icon="📡", layout="wide")
 st.title("VXNQR :: Crypto Intelligence Engine")
-st.caption("Stages 2–9 — unified descriptive market intelligence • public data only • read-only")
+st.caption("Stages 2–10 — unified descriptive market intelligence • public data only • read-only")
 
 @st.cache_data(ttl=300, show_spinner=False)
 def discover_dashboard_universe():
@@ -321,6 +321,41 @@ if not matrix_frame.empty:
                 st.info("Missing domains: " + ", ".join(item["missing_domains"]))
 else:
     st.info("The intelligence matrix is waiting for eligible symbol data.")
+
+st.subheader("Stage 10 — Order Flow & Liquidation Intelligence")
+st.caption(
+    "Aggressor-side volume is inferred from Binance kline taker-buy fields; order-book imbalance is a live top-10-level "
+    "snapshot, not evidence of resting intent. Liquidations are observed force-order stream samples, not a complete tape. "
+    "All three are contextual observations—not standalone directional signals."
+)
+flow_rows = []
+for flow_symbol in symbols:
+    live_result = live.get(flow_symbol)
+    depth_data = live_result[1] if not isinstance(live_result, Exception) else None
+    flow = analyze_taker_flow(store.candles(flow_symbol, tf, 100), lookback=20)
+    book = analyze_order_book(depth_data, levels=10)
+    liquidation = summarize_liquidations(store.liquidation_events(flow_symbol, limit=2000), minutes=15)
+    flow_rows.append({
+        "Symbol": flow_symbol, "Taker flow": flow["state"], "Taker delta %": flow["delta_pct"],
+        "Buy volume %": flow["buy_ratio_pct"], "Flow candles": flow["coverage"],
+        "Book balance": book["state"], "Book imbalance %": book["imbalance_pct"],
+        "Spread bps": book["spread_bps"], "Top-10 bid USD": book["bid_notional"],
+        "Top-10 ask USD": book["ask_notional"], "Liquidation context": liquidation["state"],
+        "Observed events / 15m": liquidation["count"], "Long liquidations USD": liquidation["long_usd"],
+        "Short liquidations USD": liquidation["short_usd"],
+    })
+    with st.expander(f"{flow_symbol} — Stage 10 evidence ledger", expanded=False):
+        st.write("**Taker flow:** " + flow["evidence"])
+        st.write("**Order book:** " + book["evidence"])
+        st.write("**Liquidations:** " + liquidation["evidence"])
+        st.caption("Force-order stream sampling is exchange-defined; missing events do not imply no liquidations occurred.")
+if flow_rows:
+    st.dataframe(pd.DataFrame(flow_rows), width="stretch", hide_index=True)
+st.caption(
+    "Interpretation guardrails: positive taker delta means more buyer-initiated volume in the selected closed candles; "
+    "positive book imbalance means more quoted bid notional at capture time; SELL force orders are classified as long "
+    "closures and BUY force orders as short closures. These measurements can diverge and can change rapidly."
+)
 
 st.subheader("Stage 8 — regime-aware intelligence")
 st.caption(

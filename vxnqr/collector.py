@@ -1,7 +1,7 @@
 import argparse
 import asyncio
 import logging
-import time
+import time\nimport json\nimport aiohttp
 
 from .config import SETTINGS
 from .exchange import PublicFuturesClient
@@ -66,6 +66,32 @@ async def collect_once(symbols=None, timeframes=None, include_historical=True):
             await asyncio.sleep(.3)
 
 
+async def liquidation_stream():
+    """Capture Binance's sampled all-market force-order stream (not a full tape)."""
+    store = MarketStore(SETTINGS.db_path)
+    url = "wss://fstream.binance.com/ws/!forceOrder@arr"
+    while True:
+        try:
+            timeout = aiohttp.ClientTimeout(total=None, sock_connect=15, sock_read=None)
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                async with session.ws_connect(url, heartbeat=30, receive_timeout=None) as ws:
+                    log.info("Connected to public all-market liquidation stream")
+                    async for message in ws:
+                        if message.type == aiohttp.WSMsgType.TEXT:
+                            payload = json.loads(message.data)
+                            records = payload if isinstance(payload, list) else [payload.get("data", payload)]
+                            for record in records:
+                                if record.get("e") == "forceOrder":
+                                    store.save_liquidation_event(record)
+                        elif message.type in (aiohttp.WSMsgType.CLOSED, aiohttp.WSMsgType.ERROR):
+                            break
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("Liquidation stream disconnected; reconnecting")
+        await asyncio.sleep(5)
+
+
 async def loop():
     last_history_fetch = 0.0
     while True:
@@ -84,7 +110,7 @@ def main():
     a = p.parse_args()
     if a.loop and (a.symbols or a.timeframes):
         p.error("--loop uses automatic universe and .env defaults; do not pass overrides")
-    asyncio.run(loop() if a.loop else collect_once(a.symbols, a.timeframes))
+    if a.loop:\n        async def run_services():\n            await asyncio.gather(loop(), liquidation_stream())\n        asyncio.run(run_services())\n    else:\n        asyncio.run(collect_once(a.symbols, a.timeframes))
 
 
 if __name__ == "__main__":
