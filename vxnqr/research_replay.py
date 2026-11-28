@@ -23,11 +23,11 @@ def _utc(value):
 
 
 def run_research_replay(records: list[dict]) -> dict:
-    """Audit and summarize a fixed set of stored evidence records without mutating them.
+    """Audit and summarize stored evidence without mutating it.
 
-    This is an evidence replay: it validates immutable source bundles, temporal keys,
-    per-section hashes and coverage. It deliberately does not pretend to regenerate
-    every derived indicator or reconstruct an exchange-atomic market state.
+    This validates immutable source bundles, temporal keys, per-section hashes
+    and declared coverage. It does not regenerate every derived model or
+    reconstruct an exchange-atomic market state.
     """
     normalized = []
     seen = set()
@@ -64,7 +64,8 @@ def run_research_replay(records: list[dict]) -> dict:
             temporal_errors.append("Snapshot was captured before its source candle close.")
         if source_dt is not None and as_of_dt is not None and as_of_dt != source_dt:
             temporal_errors.append("Bundle as-of timestamp does not equal its source candle close.")
-        if payload.get("schema_version") != "stage30-evidence-v1":
+        if (row.get("schema_version") != "stage30-evidence-v1"
+                or payload.get("schema_version") != "stage30-evidence-v1"):
             temporal_errors.append("Record is not a Stage 30 evidence bundle.")
         errors = list(audit["errors"]) + temporal_errors
         section_coverage = payload.get("coverage", {})
