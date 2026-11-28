@@ -22,7 +22,7 @@ def test_matrix_combines_directional_evidence_and_context():
     row = result["rows"][0]
     assert row["direction"] == "BULLISH_LEAN"
     assert row["assessment"] == "DIRECTIONAL_LEAN"
-    assert row["coverage"] == 7
+    assert row["coverage"] == 8
     assert row["coverage_pct"] == 100.0
 
 

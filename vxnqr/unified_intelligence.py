@@ -45,6 +45,7 @@ def build_market_intelligence_matrix(inputs: dict[str, dict], generated_at: str 
             "anomaly": anomaly.get("level") not in (None, "INSUFFICIENT_DATA") and _number(anomaly.get("coverage")) is not None,
             "liquidity": liquidity.get("state") not in (None, "INSUFFICIENT_DATA"),
             "futures": positioning.get("participation") not in (None, "INSUFFICIENT_DATA") or positioning.get("funding_bias") not in (None, "UNAVAILABLE"),
+            "funding": funding.get("state") not in (None, "INSUFFICIENT_DATA", "UNAVAILABLE"),
             "volume": volume.get("state") not in (None, "INSUFFICIENT_DATA"),
             "relative_strength": _number(relative.get("change_pct")) is not None,
         }
