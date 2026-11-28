@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: ["feature/stage-2-intelligence"]
 
+# Cancel superseded runs on the same ref so only the newest commit consumes runners.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     name: ${{ matrix.os }} / Python ${{ matrix.python-version }}
