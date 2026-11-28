@@ -4,6 +4,21 @@ from __future__ import annotations
 import pandas as pd
 
 
+def _wilder_average(values: pd.Series, period: int) -> pd.Series:
+    """Wilder smoothing seeded with the simple mean of the first full window."""
+    result = pd.Series(float("nan"), index=values.index, dtype="float64")
+    valid = values.dropna()
+    if len(valid) < period:
+        return result
+    seed_position = period - 1
+    previous = float(valid.iloc[:period].mean())
+    result.loc[valid.index[seed_position]] = previous
+    for index, value in valid.iloc[period:].items():
+        previous = ((previous * (period - 1)) + float(value)) / period
+        result.loc[index] = previous
+    return result
+
+
 def add_indicators(
     candles: pd.DataFrame,
     *,
@@ -53,10 +68,8 @@ def add_indicators(
     delta = close.diff()
     gains = delta.clip(lower=0)
     losses = -delta.clip(upper=0)
-    avg_gain = gains.ewm(alpha=1 / rsi_period, adjust=False,
-                         min_periods=rsi_period).mean()
-    avg_loss = losses.ewm(alpha=1 / rsi_period, adjust=False,
-                          min_periods=rsi_period).mean()
+    avg_gain = _wilder_average(gains, rsi_period)
+    avg_loss = _wilder_average(losses, rsi_period)
     rs = avg_gain / avg_loss
     rsi = 100 - (100 / (1 + rs))
     rsi = rsi.mask((avg_loss == 0) & (avg_gain > 0), 100.0)
@@ -84,8 +97,6 @@ def add_indicators(
         [(high - low), (high - previous_close).abs(),
          (low - previous_close).abs()], axis=1
     ).max(axis=1)
-    out[f"atr_{atr_period}"] = true_range.ewm(
-        alpha=1 / atr_period, adjust=False, min_periods=atr_period
-    ).mean()
+    out[f"atr_{atr_period}"] = _wilder_average(true_range, atr_period)
 
     return out
