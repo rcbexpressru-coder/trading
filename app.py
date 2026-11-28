@@ -70,6 +70,41 @@ if not snaps.empty:
 else:
     st.info("No snapshots available yet.")
 
+st.subheader("Historical futures context")
+st.caption(
+    "Funding history is shown as the reported rate per settlement. Hourly open-interest statistics "
+    "are exchange-provided aggregates; Binance currently exposes only the most recent month."
+)
+for symbol in symbols:
+    funding = store.funding_history(symbol, limit=500)
+    oi_history = store.open_interest_history(symbol, period="1h", limit=500)
+    with st.expander(f"{symbol} — historical funding and open interest", expanded=False):
+        left, right = st.columns(2)
+        with left:
+            st.markdown("**Funding rate history**")
+            if funding.empty:
+                st.info("No funding history stored yet. Run the collector to populate it.")
+            else:
+                funding_chart = funding.set_index("funding_time")[["funding_rate"]]
+                st.line_chart(funding_chart, width="stretch")
+                st.caption(f"{len(funding)} observations stored")
+        with right:
+            st.markdown("**Hourly open-interest value (quote currency)**")
+            if oi_history.empty:
+                st.info("No hourly open-interest history stored yet. Run the collector to populate it.")
+            else:
+                if oi_history["sum_open_interest_value"].notna().any():
+                    oi_column = "sum_open_interest_value"
+                    oi_label = "Open-interest value"
+                else:
+                    oi_column = "sum_open_interest"
+                    oi_label = "Open-interest quantity"
+                oi_chart = oi_history.set_index("timestamp")[[oi_column]].rename(
+                    columns={oi_column: oi_label}
+                )
+                st.line_chart(oi_chart, width="stretch")
+                st.caption(f"{len(oi_history)} hourly observations stored")
+
 st.subheader("Technical analysis")
 st.caption(
     "Indicators are mathematical summaries of historical candles, not forecasts or trading signals. "
