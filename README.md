@@ -21,36 +21,56 @@ Dashboard:
 ```powershell
 streamlit run app.py
 ```
-One data collection cycle:
+One data collection cycle for the configured automatic universe:
 ```powershell
-python -m vxnqr.collector --symbols BTCUSDT ETHUSDT --timeframes 1m 5m 15m 1h 4h
+python -m vxnqr.collector
 ```
-Continuous local collection:
+One data collection cycle for specific symbols:
+```powershell
+python -m vxnqr.collector --symbols BTCUSDT ETHUSDT SOLUSDT --timeframes 1m 5m 15m 1h 4h
+```
+Continuous local collection (automatically refreshes the universe):
 ```powershell
 python -m vxnqr.collector --loop
 ```
 
-No API key is used. Public endpoints include `/fapi/v1/klines`, `/fapi/v1/premiumIndex`, `/fapi/v1/depth`, `/fapi/v1/openInterest`, `/fapi/v1/fundingRate`, and `/futures/data/openInterestHist`.
+## Multi-coin universe
+
+The collector discovers active Binance USDⓈ-M **USDT perpetual** contracts from public exchange metadata and 24-hour ticker statistics. It retains the configured core symbols (BTCUSDT and ETHUSDT by default), then adds the most liquid eligible contracts up to the configured universe size. Stablecoin bases and common leveraged-token suffixes are excluded. This is a liquidity-based discovery list, not a promise that a coin is safe, profitable, or suitable.
+
+Configure these values in `.env`:
+- `VXNQR_SYMBOLS`: core symbols always retained in the universe.
+- `VXNQR_MAX_SYMBOLS`: maximum number of symbols collected and shown (default 20; maximum 100).
+- `VXNQR_MIN_QUOTE_VOLUME`: minimum 24-hour quote volume in USDT for additional discovered symbols (default 10,000,000).
+- `VXNQR_TIMEFRAMES`: collection timeframes (default 1m, 5m, 15m, 1h, 4h).
+
+The dashboard provides a market-wide scanner using stored 1h/4h data. Select symbols in the sidebar to inspect individual charts and multi-timeframe detail. Newly discovered symbols may show “Collecting / insufficient” until enough closed candles have been stored.
+
+## Public data and safety
+
+No API key is used. Public endpoints include `/fapi/v1/exchangeInfo`, `/fapi/v1/ticker/24hr`, `/fapi/v1/klines`, `/fapi/v1/premiumIndex`, `/fapi/v1/depth`, `/fapi/v1/openInterest`, `/fapi/v1/fundingRate`, and `/futures/data/openInterestHist`.
 Official docs: https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api
 
-Latest candles can be incomplete; REST depth is a snapshot, not a synchronized order book. API availability and rate limits are controlled by the exchange.
-
+Latest candles can be incomplete; REST depth is a snapshot, not a synchronized order book. API availability and rate limits are controlled by the exchange. The collector uses public endpoints only and contains no account, order, or execution methods.
 
 ## Stage 2 analytics
 
-The dashboard currently calculates and displays:
+The dashboard calculates and displays:
 - EMA 20, 50, and 200
 - RSI 14 using Wilder smoothing
 - MACD (12, 26, 9)
 - Bollinger Bands (20, 2 standard deviations)
 - ATR 14 using Wilder smoothing
 - Confirmed swing highs/lows, HH/HL/LH/LL labels, and close-based BOS/CHoCH annotations
+- Multi-timeframe trend state from EMA alignment/slope, momentum from RSI/MACD, and relative volatility from ATR/price
+- Cross-timeframe alignment (bullish, bearish, neutral, mixed, or insufficient data)
+- Market-wide 1h/4h condition scanner for the discovered coin universe
 - Latest funding rate, open-interest snapshot, mark/index prices, mark-index basis, and top-of-book spread snapshot
 - Historical funding-rate observations and hourly open-interest quantity/value charts, stored locally with duplicate-safe upserts
 
-Only fully closed candles are used for chart calculations. Swing points are shown only after their right-side confirmation bars have elapsed. Existing SQLite databases are migrated automatically to add the open-interest and basis snapshot fields and the historical-data tables. Funding history is fetched from the public funding-rate endpoint; hourly open-interest statistics are limited by Binance to the most recent month. The collector refreshes recent records and upserts them into SQLite.
+Only fully closed candles are used for indicator and trend calculations. A timeframe with fewer than 205 usable candles is marked insufficient rather than assigned a misleading trend. Scores are descriptive summaries of indicator agreement; they are not probabilities, forecasts, trading recommendations, or instructions.
 
-These values are descriptive historical/current market observations. They are not forecasts, trading recommendations, or instructions.
+Funding history is fetched from the public funding-rate endpoint; hourly open-interest statistics are limited by Binance to the most recent month. The collector refreshes recent records and upserts them into SQLite.
 
 ## Tests
 
