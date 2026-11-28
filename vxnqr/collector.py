@@ -22,9 +22,11 @@ async def collect_once(symbols=None, timeframes=None):
                     log.exception("Kline fetch failed: %s %s", symbol, tf)
                 await asyncio.sleep(.2)
             try:
-                premium, depth = await asyncio.gather(api.premium(symbol), api.depth(symbol))
-                store.save_snapshot(symbol, premium, depth)
-                log.info("%s mark/funding/depth snapshot stored", symbol)
+                premium, depth, open_interest = await asyncio.gather(
+                    api.premium(symbol), api.depth(symbol), api.open_interest(symbol)
+                )
+                store.save_snapshot(symbol, premium, depth, open_interest)
+                log.info("%s mark/funding/depth/open-interest snapshot stored", symbol)
             except Exception:
                 log.exception("Snapshot fetch failed: %s", symbol)
             await asyncio.sleep(.3)
