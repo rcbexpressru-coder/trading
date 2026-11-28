@@ -21,7 +21,7 @@ from vxnqr.universe import select_usdt_perpetuals
 
 st.set_page_config(page_title="VXNQR Crypto Intelligence", page_icon="📡", layout="wide")
 st.title("VXNQR :: Crypto Intelligence Engine")
-st.caption("Stage 2 — descriptive technical analysis and market structure • public data only • read-only")
+st.caption("Stage 3 — advanced descriptive market intelligence • public data only • read-only")
 
 @st.cache_data(ttl=300, show_spinner=False)
 def discover_dashboard_universe():

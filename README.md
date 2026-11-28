@@ -1,4 +1,4 @@
-# VXNQR Crypto Intelligence Engine — Stage 2
+# VXNQR Crypto Intelligence Engine — Stage 3
 
 Read-only local public-market-data collector and descriptive analytics dashboard for Binance USDⓈ-M futures.
 
@@ -102,3 +102,14 @@ The composite score is a capped heuristic from 0 to 100. Component points and pl
 The dashboard reviews up to 1,000 persisted anomaly events against stored 1h candles. For each event, it anchors the reference price to the last closed hourly candle at or before the event timestamp, then measures the first available close at or after +1h, +4h, and +24h. It reports event counts, median forward return, mean absolute move, positive/negative return shares, evidence-component frequency, and observed alert persistence. Events without a future candle are excluded from that horizon rather than filled or estimated.
 
 This is an observational review, not a labeled classifier test: an anomaly is not inherently bullish or bearish, and a move against the market context is not automatically a false positive. The historical event sample only grows while the collector is running and recording alerts. Reliable conclusions require a sufficiently large, varied, out-of-sample sample across market regimes.
+
+
+## Stage 3 advanced intelligence
+
+The Stage 3 dashboard adds three read-only statistical views over stored 1h closed candles:
+
+- **Volatility clustering:** short-window realized volatility versus a longer baseline, historical percentile excluding the current observation, EWMA volatility (decay 0.94), and lag-1 autocorrelation of absolute returns. States distinguish stable, expanding, extreme clustering and compression. The view requires sufficient history and does not annualize or forecast volatility.
+- **Cross-asset relationships:** aligns common timestamps and compares each tracked asset with BTCUSDT over a recent 24-hour return window. It reports benchmark-relative cumulative movement, robust median/MAD divergence z-score, and recent versus prior Pearson correlation. DIVERGING and CORRELATION_BREAK are descriptive relationship changes, not directional signals.
+- **Market stress breadth:** summarizes the proportion of eligible tracked symbols with anomaly alerts, elevated-severity events and expanding volatility. It distinguishes localized, elevated and broad-market stress and reports affected symbols.
+
+The advanced panel requires BTCUSDT and adequate aligned hourly history for cross-asset comparisons. Missing or insufficient data is shown as unavailable rather than imputed. The stress labels are transparent heuristic thresholds, not calibrated probabilities. All outputs are descriptive; no exchange authentication, private account access, order placement, or trade execution is included.
