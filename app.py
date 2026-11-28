@@ -21,6 +21,7 @@ from vxnqr.unified_intelligence import build_market_intelligence_matrix
 from vxnqr.order_flow import analyze_taker_flow, analyze_order_book, summarize_liquidations
 from vxnqr.transmission import analyze_market_transmission
 from vxnqr.scenario_intelligence import build_conditional_scenarios
+from vxnqr.scenario_calibration import evaluate_scenario_history
 from vxnqr.exchange import PublicFuturesClient
 from vxnqr.indicators import add_indicators
 from vxnqr.intelligence import analyze_multi_timeframe, analyze_timeframe
@@ -447,6 +448,45 @@ if scenario_rows:
 st.caption(
     "A triggered condition is not a forecast or a trade signal. Breakouts can fail, levels can gap, and scenario "
     "paths are conditional descriptions. Historical outcomes are not guarantees of future behavior."
+)
+
+st.subheader("Stage 13 — Scenario Memory & Walk-Forward Calibration")
+st.caption(
+    "Tests whether historical breakout conditions reached a defined ATR objective before invalidation. "
+    "Each trigger is evaluated using prior-only data; future candles are used only to label the realized outcome. "
+    "Same-candle target/stop collisions are ambiguous and excluded from resolved hit-rate denominators."
+)
+calibration_rows = []
+for calibration_symbol in symbols:
+    history_result = evaluate_scenario_history(
+        store.candles(calibration_symbol, "1h", 500),
+        lookback=24, horizon=24, max_events=100, min_resolved=30,
+    )
+    if history_result["state"] == "READY":
+        for _, item in history_result["summary"].iterrows():
+            calibration_rows.append({"Symbol": calibration_symbol, **item.to_dict()})
+    else:
+        calibration_rows.append({
+            "Symbol": calibration_symbol, "Scenario": history_result["state"],
+            "Events": history_result["event_count"], "Resolved": 0,
+            "Sample quality": "INSUFFICIENT_HISTORY",
+        })
+if calibration_rows:
+    st.dataframe(pd.DataFrame(calibration_rows), width="stretch", hide_index=True)
+with st.expander("Stage 13 — methodology and event records", expanded=False):
+    st.write(
+        "A historical event occurs when a closed 1h candle closes beyond the previous 24-bar extreme by 0.15 ATR. "
+        "The target is 1.5 ATR beyond the trigger; invalidation is 0.5 ATR back inside the prior range. "
+        "The next 24 closed candles determine which level was reached first."
+    )
+    st.warning(
+        "Historical target-first frequency is not a forecast or a probability of future success. "
+        "The Wilson interval describes sampling uncertainty only; it does not correct for regime shifts, "
+        "selection effects, fees, slippage, funding, or execution. Treat samples below 30 resolved events as low sample."
+    )
+st.caption(
+    "This is scenario-path research, not a complete strategy backtest: it excludes position sizing, execution, "
+    "fees, funding, slippage and portfolio constraints."
 )
 
 st.subheader("Stage 8 — regime-aware intelligence")
