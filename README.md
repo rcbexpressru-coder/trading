@@ -65,6 +65,8 @@ The dashboard calculates and displays:
 - Multi-timeframe trend state from EMA alignment/slope, momentum from RSI/MACD, and relative volatility from ATR/price
 - Cross-timeframe alignment (bullish, bearish, neutral, mixed, or insufficient data)
 - Market-wide scanner with 24h relative-strength ranking, unusual 1h volume detection against the previous 20 closed candles, ATR/price volatility percentile against each coin's own history, ADX-based trending/ranging regime context, quoted bid/ask spread and top-of-book notional, plus price/open-interest/funding observations
+- Market breadth counts and percentages for trending-up, trending-down, and ranging symbols, with insufficient-data coverage shown separately
+- Cross-coin Pearson correlation heatmap using aligned 1h percentage returns from up to 100 fully closed candles; pairwise correlations require at least 30 common observations
 - Latest funding rate, open-interest snapshot, mark/index prices, mark-index basis, and top-of-book spread snapshot
 - Historical funding-rate observations and hourly open-interest quantity/value charts, stored locally with duplicate-safe upserts
 

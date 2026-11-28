@@ -114,3 +114,42 @@ def test_liquidity_handles_missing_or_invalid_book():
         "best_bid": 101, "best_ask": 100, "mark_price": 100,
         "bid_qty": 1, "ask_qty": 1,
     })["state"] == "INVALID_BOOK"
+
+
+from vxnqr.market_intelligence import calculate_correlation_matrix, summarize_market_breadth
+
+
+def test_correlation_matrix_uses_aligned_closed_returns():
+    times = pd.date_range("2026-01-01", periods=80, freq="h", tz="UTC")
+    returns = pd.Series([0.001 * (1 if i % 2 else -1) for i in range(80)])
+    a = 100 * (1 + returns).cumprod()
+    b = 200 * (1 + returns).cumprod()
+    c = 300 * (1 - returns).cumprod()
+    def frame(values):
+        return pd.DataFrame({
+            "open_time": times, "close_time": times + pd.Timedelta(minutes=59),
+            "close": values,
+        })
+    matrix = calculate_correlation_matrix(
+        {"A": frame(a), "B": frame(b), "C": frame(c)}, lookback=70, min_observations=30
+    )
+    assert matrix.loc["A", "B"] > 0.99
+    assert matrix.loc["A", "C"] < -0.99
+
+
+def test_correlation_matrix_requires_minimum_observations():
+    short = make_candles(count=20)
+    matrix = calculate_correlation_matrix(
+        {"SHORT": short}, lookback=100, min_observations=30
+    )
+    assert pd.isna(matrix.loc["SHORT", "SHORT"])
+
+
+def test_market_breadth_accounts_for_insufficient_symbols():
+    enough = make_regime_candles(count=260)
+    short = make_regime_candles(count=20)
+    result = summarize_market_breadth({"READY": enough, "NEW": short})
+    assert result["symbols_total"] == 2
+    assert result["symbols_eligible"] == 1
+    assert result["counts"]["INSUFFICIENT_DATA"] == 1
+    assert sum(result["counts"].values()) == 2

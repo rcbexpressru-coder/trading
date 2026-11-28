@@ -235,3 +235,63 @@ def analyze_liquidity(snapshot: dict | pd.Series | None) -> dict:
     state = "WIDE" if spread_bps >= 20 else "MODERATE" if spread_bps >= 5 else "TIGHT"
     return {"state": state, "spread_bps": round(spread_bps, 2),
             "top_book_notional": round(notional, 2)}
+
+
+def calculate_correlation_matrix(
+    candle_map: dict[str, pd.DataFrame],
+    lookback: int = 100,
+    min_observations: int = 30,
+) -> pd.DataFrame:
+    """Return pairwise Pearson correlations of aligned closed-candle returns."""
+    if lookback < 2 or min_observations < 2 or min_observations > lookback:
+        raise ValueError("lookback and min_observations must be >= 2, with min_observations <= lookback")
+    returns = {}
+    for symbol, candles in candle_map.items():
+        data = _closed_sorted(candles)
+        if data.empty or "close" not in data:
+            continue
+        close = pd.to_numeric(data["close"], errors="coerce")
+        if "open_time" in data:
+            index = pd.to_datetime(data["open_time"], utc=True, errors="coerce")
+        else:
+            index = data.index
+        series = pd.Series(close.to_numpy(), index=index, name=symbol)
+        series = series[~series.index.isna()]
+        series = series[~series.index.duplicated(keep="last")].sort_index()
+        returns[symbol] = series.pct_change(fill_method=None).dropna().tail(lookback)
+    if not returns:
+        return pd.DataFrame()
+    aligned = pd.concat(returns.values(), axis=1, join="inner").dropna(how="all")
+    if aligned.empty:
+        return pd.DataFrame(columns=list(returns))
+    return aligned.corr(method="pearson", min_periods=min_observations)
+
+
+def summarize_market_breadth(candle_map: dict[str, pd.DataFrame], period: int = 14) -> dict:
+    """Count tracked symbols in directional trend, range, or insufficient-data buckets."""
+    counts = {"TRENDING_UP": 0, "TRENDING_DOWN": 0, "RANGING": 0, "INSUFFICIENT_DATA": 0}
+    for candles in candle_map.values():
+        result = detect_market_regime(candles, period=period)
+        if result["regime"] == "INSUFFICIENT_DATA":
+            counts["INSUFFICIENT_DATA"] += 1
+        elif result["regime"] in {"TRENDING_UP", "TRENDING_DOWN", "HIGH_VOLATILITY_TRENDING"}:
+            if result["direction"] == "UP":
+                counts["TRENDING_UP"] += 1
+            elif result["direction"] == "DOWN":
+                counts["TRENDING_DOWN"] += 1
+            else:
+                counts["RANGING"] += 1
+        else:
+            counts["RANGING"] += 1
+    total = len(candle_map)
+    eligible = total - counts["INSUFFICIENT_DATA"]
+    percentages = {
+        key: round(value / eligible * 100, 1) if eligible else None
+        for key, value in counts.items() if key != "INSUFFICIENT_DATA"
+    }
+    return {
+        "counts": counts,
+        "percentages": percentages,
+        "symbols_total": total,
+        "symbols_eligible": eligible,
+    }

@@ -11,7 +11,7 @@ from vxnqr.config import SETTINGS
 from vxnqr.exchange import PublicFuturesClient
 from vxnqr.indicators import add_indicators
 from vxnqr.intelligence import analyze_multi_timeframe, analyze_timeframe
-from vxnqr.market_intelligence import analyze_futures_positioning, analyze_liquidity, analyze_volatility, analyze_volume_activity, detect_market_regime, relative_strength
+from vxnqr.market_intelligence import analyze_futures_positioning, analyze_liquidity, analyze_volatility, analyze_volume_activity, calculate_correlation_matrix, detect_market_regime, relative_strength, summarize_market_breadth
 from vxnqr.market_structure import add_market_structure
 from vxnqr.storage import MarketStore
 from vxnqr.universe import select_usdt_perpetuals
@@ -149,6 +149,51 @@ if not scan_frame.empty:
     st.dataframe(scan_frame, width="stretch", hide_index=True)
 else:
     st.info("No eligible contracts were discovered.")
+
+st.subheader("Market breadth")
+st.caption(
+    "Share of eligible tracked symbols classified as trending up, trending down, or ranging by the 1h ADX regime. "
+    "Symbols without enough closed candles are excluded from percentages."
+)
+breadth = summarize_market_breadth(scan_1h)
+breadth_counts = breadth["counts"]
+breadth_cols = st.columns(4)
+for column, label, key in zip(
+    breadth_cols,
+    ("Trending up", "Trending down", "Ranging", "Insufficient data"),
+    ("TRENDING_UP", "TRENDING_DOWN", "RANGING", "INSUFFICIENT_DATA"),
+):
+    pct = breadth["percentages"].get(key)
+    column.metric(label, breadth_counts[key],
+                  f"{pct:.1f}% of eligible" if pct is not None else "No eligible data")
+st.caption(
+    f"{breadth['symbols_eligible']} of {breadth['symbols_total']} tracked symbols have sufficient regime data. "
+    "Breadth is a descriptive snapshot, not a directional forecast."
+)
+
+st.subheader("Cross-coin correlation")
+st.caption(
+    "Pearson correlation of aligned 1h percentage returns over up to the latest 100 closed candles. "
+    "Only common timestamps are compared; cells remain blank when fewer than 30 paired returns are available."
+)
+correlations = calculate_correlation_matrix(scan_1h, lookback=100, min_observations=30)
+if correlations.empty or correlations.dropna(how="all").empty:
+    st.info("Correlation data is still collecting; at least 30 aligned hourly returns are required.")
+else:
+    correlation_fig = go.Figure(go.Heatmap(
+        z=correlations.to_numpy(),
+        x=correlations.columns.tolist(),
+        y=correlations.index.tolist(),
+        zmin=-1, zmax=1, colorscale="RdBu",
+        colorbar={"title": "Pearson r"},
+        hovertemplate="%{y} vs %{x}<br>Correlation: %{z:.3f}<extra></extra>",
+    ))
+    correlation_fig.update_layout(
+        height=max(420, min(900, 28 * len(correlations) + 180)),
+        template="plotly_dark", xaxis_title="Symbol", yaxis_title="Symbol",
+    )
+    st.plotly_chart(correlation_fig, width="stretch")
+    st.caption("Correlation describes historical co-movement; it does not establish causation or guarantee future relationships.")
 
 st.subheader("Multi-timeframe trend alignment")
 st.caption(
