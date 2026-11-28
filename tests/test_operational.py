@@ -34,3 +34,16 @@ def test_empty_dataframe_telemetry_is_handled():
     import pandas as pd
     report=build_operational_report(pd.DataFrame())
     assert report["status"]=="NO_TELEMETRY"
+
+
+def test_future_dated_telemetry_is_clock_skew_and_never_healthy():
+    now=datetime(2026,1,1,tzinfo=timezone.utc)
+    future=(now+timedelta(minutes=5)).isoformat()
+    report=build_operational_report([{
+        "source":"klines","last_observed_at":future,"last_success_at":future,
+        "status":"OK","consecutive_failures":0,"failure_count":0,
+    }],now)
+    assert report["status"]=="CRITICAL"
+    assert report["clock_skew_sources"]==1
+    assert report["sources"][0]["state"]=="CLOCK_SKEW"
+    assert report["sources"][0]["age_seconds"]<0
