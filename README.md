@@ -211,3 +211,12 @@ The dashboard classifies source keys as HEALTHY, DEGRADED, STALE or UNKNOWN usin
 The thresholds are local diagnostics, not Binance service-level agreements. A successful HTTP request does not establish completeness or truth; a quiet sampled liquidation stream is not proof of disconnection; process telemetry cannot detect every host, clock or database failure. Start the collector to populate the page. Existing databases are migrated additively when the updated MarketStore initializes.
 
 Stage 38 remains public-data-only and read-only. It does not restart services automatically, contact private endpoints, place orders, or make trading decisions.
+
+
+## Stage 39 — Multi-Strategy Evidence Matrix
+
+The research matrix evaluates five transparent rule hypotheses on the latest fully closed candles: EMA trend alignment, MACD momentum, RSI mean reversion, Bollinger-band reversion, and a close-based volume breakout. The breakout reference uses only the prior 20 bars and requires current volume of at least 1.5 times the prior median. At least 205 closed candles are required for EMA200 context.
+
+Each hypothesis publishes its own BULLISH, BEARISH or NEUTRAL state, rationale and key inputs. The aggregate view reports directional balance, vote agreement, active-vote coverage and explicit disagreement. A consensus label requires at least two active hypotheses; one active hypothesis is LOW_COVERAGE, conflicting hypotheses remain visible, and no active votes produce NO_ACTIVE_VIEW. Directional balance is normalized against all five hypotheses; vote agreement is calculated only among active directional votes.
+
+This is an explainable research comparison, not an optimized strategy ensemble or calibrated probability model. Contrarian RSI/Bollinger hypotheses can intentionally disagree with trend-following hypotheses. The module uses closed candles and a prior-bar volume reference; prefix-invariance tests ensure future appended candles do not alter a historical cutoff result. It does not simulate fees, funding, slippage, leverage, liquidation, portfolio exposure or execution, and it does not emit orders or recommendations.
