@@ -1,18 +1,14 @@
 from datetime import datetime, timezone
 
 from vxnqr.evidence import build_evidence_bundle
-from vxnqr.replay import canonical_digest
+from vxnqr.replay import audit_snapshot, canonical_digest
 from vxnqr.research_replay import run_research_replay
 
 
 def _record(symbol="BTCUSDT", close_time="2026-01-01T01:00:00+00:00"):
     memory = {
-        "symbol": symbol,
-        "timeframe": "1h",
-        "source_close_time": close_time,
-        "close": 100.0,
-        "regime": "RANGE_BOUND",
-        "events": [],
+        "symbol": symbol, "timeframe": "1h", "source_close_time": close_time,
+        "close": 100.0, "regime": "RANGE_BOUND", "events": [],
     }
     bundle = build_evidence_bundle(memory, {"candles_1h": [{"close": 100.0}], "funding": []})
     captured = "2026-01-01T01:01:00+00:00"
@@ -20,13 +16,9 @@ def _record(symbol="BTCUSDT", close_time="2026-01-01T01:00:00+00:00"):
     bundle["payload"]["captured_at"] = captured
     payload = bundle["payload"]
     return {
-        "symbol": symbol,
-        "timeframe": "1h",
-        "source_close_time": close_time,
-        "captured_at": captured,
-        "schema_version": bundle["schema_version"],
-        "payload": payload,
-        "payload_sha256": canonical_digest(payload),
+        "symbol": symbol, "timeframe": "1h", "source_close_time": close_time,
+        "captured_at": captured, "schema_version": bundle["schema_version"],
+        "payload": payload, "payload_sha256": canonical_digest(payload),
     }
 
 
@@ -75,3 +67,28 @@ def test_empty_replay_is_explicit():
     report = run_research_replay([])
     assert report["status"] == "NO_DATA"
     assert report["records_audited"] == 0
+
+
+def test_section_with_non_json_value_returns_integrity_error_not_exception():
+    record = _record()
+    record["payload"]["sections"]["funding"] = {"invalid": float("nan")}
+    report = audit_snapshot(record)
+    assert report["status"] == "INTEGRITY_OR_SCHEMA_ERROR"
+    assert any("Section cannot be verified: funding" in error for error in report["errors"])
+
+
+def test_non_object_payload_returns_integrity_error_not_exception():
+    report = audit_snapshot({
+        "payload": ["not", "an", "object"], "payload_sha256": "not-a-digest",
+        "schema_version": "stage30-evidence-v1", "captured_at": "2026-01-01T00:00:00Z",
+    })
+    assert report["status"] == "INTEGRITY_OR_SCHEMA_ERROR"
+    assert any("Payload must be a JSON object" in error for error in report["errors"])
+
+
+def test_naive_capture_timestamp_is_rejected():
+    record = _record()
+    record["captured_at"] = "2026-01-01T01:01:00"
+    report = audit_snapshot(record)
+    assert report["status"] == "INTEGRITY_OR_SCHEMA_ERROR"
+    assert any("timezone offset" in error for error in report["errors"])
