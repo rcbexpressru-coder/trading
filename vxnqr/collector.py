@@ -19,13 +19,30 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger("vxnqr")
 
 
+async def _track(store, source, awaitable, symbol=None, timeframe=None):
+    started = time.monotonic()
+    try:
+        result = await awaitable
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        store.record_collector_health("collector", source, "ERROR", (time.monotonic()-started)*1000, symbol, timeframe, f"{type(exc).__name__}: {exc}")
+        raise
+    store.record_collector_health("collector", source, "OK", (time.monotonic()-started)*1000, symbol, timeframe, "")
+    return result
+
+
+
 async def collect_once(symbols=None, timeframes=None, include_historical=True):
     timeframes = timeframes or SETTINGS.timeframes
     store = MarketStore(SETTINGS.db_path)
     async with PublicFuturesClient(SETTINGS.base_url, SETTINGS.http_timeout) as api:
         if symbols is None:
             try:
-                exchange_info, tickers = await asyncio.gather(api.exchange_info(), api.ticker_24h())
+                exchange_info, tickers = await asyncio.gather(
+                    _track(store, "universe_discovery", api.exchange_info()),
+                    _track(store, "universe_discovery", api.ticker_24h()),
+                )
                 symbols = select_usdt_perpetuals(
                     exchange_info, tickers, limit=SETTINGS.max_symbols,
                     min_quote_volume=SETTINGS.min_quote_volume, pinned=SETTINGS.symbols,
@@ -37,7 +54,7 @@ async def collect_once(symbols=None, timeframes=None, include_historical=True):
         for symbol in symbols:
             for tf in timeframes:
                 try:
-                    df = await api.klines(symbol, tf, SETTINGS.kline_limit)
+                    df = await _track(store, "klines", api.klines(symbol, tf, SETTINGS.kline_limit), symbol, tf)
                     store.save_candles(df)
                     log.info("%s %s stored %d candles", symbol, tf, len(df))
                 except Exception:
@@ -45,7 +62,9 @@ async def collect_once(symbols=None, timeframes=None, include_historical=True):
                 await asyncio.sleep(.2)
             try:
                 premium, depth, open_interest = await asyncio.gather(
-                    api.premium(symbol), api.depth(symbol), api.open_interest(symbol)
+                    _track(store, "market_snapshot", api.premium(symbol), symbol),
+                    _track(store, "market_snapshot", api.depth(symbol), symbol),
+                    _track(store, "market_snapshot", api.open_interest(symbol), symbol),
                 )
                 store.save_snapshot(symbol, premium, depth, open_interest)
                 log.info("%s mark/funding/depth/open-interest snapshot stored", symbol)
@@ -54,8 +73,8 @@ async def collect_once(symbols=None, timeframes=None, include_historical=True):
             if include_historical:
                 try:
                     funding, oi_history = await asyncio.gather(
-                        api.funding_rate_history(symbol, limit=500),
-                        api.open_interest_history(symbol, period="1h", limit=500),
+                        _track(store, "funding_history", api.funding_rate_history(symbol, limit=500), symbol),
+                        _track(store, "open_interest_history", api.open_interest_history(symbol, period="1h", limit=500), symbol),
                         return_exceptions=True,
                     )
                     if isinstance(funding, Exception):
@@ -75,6 +94,7 @@ async def collect_once(symbols=None, timeframes=None, include_historical=True):
                 memory_record = build_memory_record(hourly, symbol, "1h")
                 if memory_record:
                     store.save_intelligence_memory(memory_record)
+                    store.record_collector_health("collector", "intelligence_persistence", "OK", 0, symbol, "1h")
                     shadow_record = build_shadow_record(memory_record)
                     if shadow_record:
                         store.save_shadow_observation(shadow_record)
@@ -131,9 +151,11 @@ async def collect_once(symbols=None, timeframes=None, include_historical=True):
                             digest = store.save_intelligence_snapshot(snapshot)
                             log.info("%s immutable Stage 29 evidence snapshot %s", symbol, digest[:12])
                     log.info("%s closed-candle memory, shadow ledger and evidence vault updated", symbol)
-            except Exception:
+            except Exception as exc:
+                store.record_collector_health("collector", "intelligence_persistence", "ERROR", 0, symbol, "1h", f"{type(exc).__name__}: {exc}")
                 log.exception("Intelligence memory update failed: %s", symbol)
             await asyncio.sleep(.3)
+    store.record_collector_health("collector", "collector_cycle", "OK", 0, detail="Collection cycle completed")
 
 
 async def liquidation_stream():
@@ -146,9 +168,14 @@ async def liquidation_stream():
             async with aiohttp.ClientSession(timeout=timeout) as session:
                 async with session.ws_connect(url, heartbeat=30, receive_timeout=None) as ws:
                     log.info("Connected to public all-market liquidation stream")
+                    store.record_collector_health("collector", "force_order_stream", "OK", 0, detail="WebSocket connected")
+                    last_heartbeat = time.monotonic()
                     async for message in ws:
                         if message.type == aiohttp.WSMsgType.TEXT:
                             payload = json.loads(message.data)
+                            if time.monotonic() - last_heartbeat >= 60:
+                                store.record_collector_health("collector", "force_order_stream", "OK", 0, detail="WebSocket messages received")
+                                last_heartbeat = time.monotonic()
                             records = payload if isinstance(payload, list) else [payload.get("data", payload)]
                             for record in records:
                                 if record.get("e") == "forceOrder":
@@ -157,7 +184,8 @@ async def liquidation_stream():
                             break
         except asyncio.CancelledError:
             raise
-        except Exception:
+        except Exception as exc:
+            store.record_collector_health("collector", "force_order_stream", "ERROR", 0, detail=f"{type(exc).__name__}: {exc}")
             log.exception("Liquidation stream disconnected; reconnecting")
         await asyncio.sleep(5)
 

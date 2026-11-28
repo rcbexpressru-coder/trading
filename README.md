@@ -200,3 +200,14 @@ The later research modules add controls around the analytical lifecycle:
 VXNQR borrows engineering principles from mature research/backtesting systems: fixed historical datasets, reproducible experiment artifacts, explicit cost assumptions, lower-timeframe detail checks, and look-ahead diagnostics. See the [Freqtrade project](https://github.com/freqtrade/freqtrade), its [backtesting documentation](https://www.freqtrade.io/en/stable/backtesting/), and [strategy customization documentation](https://www.freqtrade.io/en/stable/strategy-customization/). VXNQR does not import Freqtrade code or depend on its runtime.
 
 All VXNQR modules remain public-data-only and read-only. The research weights and hypothetical shocks are not allocations or orders. No private account credentials, order placement, automated execution, or profit guarantees are part of this project. Data capture is prospective where noted; historical observations are not fabricated or backfilled.
+
+
+## Stage 38 — Operational Intelligence
+
+Stage 38 adds a bounded SQLite health ledger for the local public-data collector and a dedicated Streamlit observability page. It tracks the latest status, latency, last success, total successes/failures and consecutive failures for each service/source/symbol/timeframe key. The collector instruments public kline, quote/futures snapshot, funding history, open-interest history and universe-discovery requests; it also records intelligence-persistence outcomes, completed collection cycles, and public force-order WebSocket connection/message/reconnect observations.
+
+The dashboard classifies source keys as HEALTHY, DEGRADED, STALE or UNKNOWN using explicit conservative freshness thresholds. It shows last-observed age separately from last-success age and preserves failure counters without retaining raw exchange payloads, API credentials or private account information. Storage is an upsert keyed by source identity rather than an unbounded per-request log.
+
+The thresholds are local diagnostics, not Binance service-level agreements. A successful HTTP request does not establish completeness or truth; a quiet sampled liquidation stream is not proof of disconnection; process telemetry cannot detect every host, clock or database failure. Start the collector to populate the page. Existing databases are migrated additively when the updated MarketStore initializes.
+
+Stage 38 remains public-data-only and read-only. It does not restart services automatically, contact private endpoints, place orders, or make trading decisions.

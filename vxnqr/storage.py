@@ -80,6 +80,14 @@ CREATE TABLE IF NOT EXISTS research_experiments (
 );
 CREATE INDEX IF NOT EXISTS idx_research_experiments_hypothesis
  ON research_experiments(hypothesis_id,hypothesis_version,created_at);
+CREATE TABLE IF NOT EXISTS collector_health (
+ service TEXT NOT NULL, source TEXT NOT NULL, symbol TEXT NOT NULL DEFAULT '',
+ timeframe TEXT NOT NULL DEFAULT '', last_observed_at TEXT NOT NULL,
+ last_success_at TEXT, status TEXT NOT NULL, latency_ms REAL,
+ success_count INTEGER NOT NULL DEFAULT 0, failure_count INTEGER NOT NULL DEFAULT 0,
+ consecutive_failures INTEGER NOT NULL DEFAULT 0, detail TEXT NOT NULL DEFAULT '',
+ PRIMARY KEY(service,source,symbol,timeframe));
+CREATE INDEX IF NOT EXISTS idx_collector_health_observed ON collector_health(last_observed_at);
 """
 
 
@@ -455,3 +463,36 @@ class MarketStore:
                 lambda value: json.loads(value) if value else {}
             )
         return frame
+
+
+    def record_collector_health(self, service, source, status, latency_ms=None,
+                                symbol=None, timeframe=None, detail=""):
+        """Upsert bounded per-source telemetry; never store credentials or raw payloads."""
+        observed=datetime.now(timezone.utc).isoformat()
+        symbol=str(symbol or ""); timeframe=str(timeframe or "")
+        status=str(status).upper(); success=status=="OK"
+        with self.connect() as c:
+            c.execute(
+                """INSERT INTO collector_health
+                (service,source,symbol,timeframe,last_observed_at,last_success_at,status,latency_ms,
+                 success_count,failure_count,consecutive_failures,detail)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(service,source,symbol,timeframe) DO UPDATE SET
+                last_observed_at=excluded.last_observed_at,
+                last_success_at=CASE WHEN excluded.status='OK' THEN excluded.last_success_at ELSE collector_health.last_success_at END,
+                status=excluded.status,latency_ms=excluded.latency_ms,
+                success_count=collector_health.success_count+excluded.success_count,
+                failure_count=collector_health.failure_count+excluded.failure_count,
+                consecutive_failures=CASE WHEN excluded.status='OK' THEN 0 ELSE collector_health.consecutive_failures+1 END,
+                detail=excluded.detail""",
+                (str(service),str(source),symbol,timeframe,observed,observed if success else None,status,
+                 float(latency_ms) if latency_ms is not None else None,1 if success else 0,0 if success else 1,0 if success else 1,str(detail)[:500]),
+            )
+
+    def collector_health(self, service=None):
+        query="SELECT * FROM collector_health"; params=()
+        if service:
+            query+=" WHERE service=?"; params=(service,)
+        query+=" ORDER BY source,symbol,timeframe"
+        with self.connect() as c:
+            return pd.read_sql_query(query,c,params=params)

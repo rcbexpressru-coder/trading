@@ -61,3 +61,22 @@ def test_anomaly_events_persist_and_resolve(tmp_path):
     history = store.anomaly_events(active_only=False)
     assert len(history) == 1
     assert not bool(history.iloc[0]["active"])
+
+
+def test_collector_health_upserts_counters_and_consecutive_failures(tmp_path):
+    store = MarketStore(tmp_path / "health.db")
+    store.record_collector_health("collector", "klines", "OK", 12.5, "BTCUSDT", "1h")
+    store.record_collector_health("collector", "klines", "ERROR", 30.0, "BTCUSDT", "1h", "timeout")
+    failed = store.collector_health()
+    assert len(failed) == 1
+    assert int(failed.iloc[0]["success_count"]) == 1
+    assert int(failed.iloc[0]["failure_count"]) == 1
+    assert int(failed.iloc[0]["consecutive_failures"]) == 1
+    assert failed.iloc[0]["detail"] == "timeout"
+
+    store.record_collector_health("collector", "klines", "OK", 8.0, "BTCUSDT", "1h")
+    recovered = store.collector_health().iloc[0]
+    assert int(recovered["success_count"]) == 2
+    assert int(recovered["failure_count"]) == 1
+    assert int(recovered["consecutive_failures"]) == 0
+    assert recovered["status"] == "OK"
