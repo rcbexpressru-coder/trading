@@ -1,17 +1,31 @@
 import argparse
 import asyncio
 import logging
+
 from .config import SETTINGS
 from .exchange import PublicFuturesClient
 from .storage import MarketStore
+from .universe import select_usdt_perpetuals
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("vxnqr")
 
+
 async def collect_once(symbols=None, timeframes=None):
-    symbols, timeframes = symbols or SETTINGS.symbols, timeframes or SETTINGS.timeframes
+    timeframes = timeframes or SETTINGS.timeframes
     store = MarketStore(SETTINGS.db_path)
     async with PublicFuturesClient(SETTINGS.base_url, SETTINGS.http_timeout) as api:
+        if symbols is None:
+            try:
+                exchange_info, tickers = await asyncio.gather(api.exchange_info(), api.ticker_24h())
+                symbols = select_usdt_perpetuals(
+                    exchange_info, tickers, limit=SETTINGS.max_symbols,
+                    min_quote_volume=SETTINGS.min_quote_volume, pinned=SETTINGS.symbols,
+                )
+                log.info("Discovered %d eligible liquid USDT perpetuals", len(symbols))
+            except Exception:
+                log.exception("Universe discovery failed; falling back to configured symbols")
+                symbols = SETTINGS.symbols
         for symbol in symbols:
             for tf in timeframes:
                 try:
@@ -49,10 +63,12 @@ async def collect_once(symbols=None, timeframes=None):
                 log.exception("Historical futures data failed: %s", symbol)
             await asyncio.sleep(.3)
 
+
 async def loop():
     while True:
         await collect_once()
         await asyncio.sleep(SETTINGS.poll_seconds)
+
 
 def main():
     p = argparse.ArgumentParser()
@@ -61,8 +77,9 @@ def main():
     p.add_argument("--loop", action="store_true")
     a = p.parse_args()
     if a.loop and (a.symbols or a.timeframes):
-        p.error("--loop uses .env defaults; do not pass overrides")
+        p.error("--loop uses automatic universe and .env defaults; do not pass overrides")
     asyncio.run(loop() if a.loop else collect_once(a.symbols, a.timeframes))
+
 
 if __name__ == "__main__":
     main()
