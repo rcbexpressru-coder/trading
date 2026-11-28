@@ -195,6 +195,18 @@ for scan_symbol in universe_choices:
         "Condition score": round(sum(scores) / len(scores), 1) if len(scores) == 2 else None,
         "Data": "Ready" if len(scores) == 2 else "Collecting / insufficient",
     })
+market_stress_context = summarize_market_stress(anomaly_by_symbol, volatility_clusters)
+for regime_symbol, regime_result in list(regime_by_symbol.items()):
+    regime_by_symbol[regime_symbol] = classify_market_regime(
+        scan_1h[regime_symbol],
+        anomaly_level=anomaly_by_symbol.get(regime_symbol, {}).get("level"),
+        market_stress_state=market_stress_context["state"],
+    )
+    for row in scan_rows:
+        if row["Symbol"] == regime_symbol:
+            row["VXNQR regime"] = regime_by_symbol[regime_symbol]["state"]
+            break
+
 scan_frame = pd.DataFrame(scan_rows)
 if not scan_frame.empty:
     scan_frame = scan_frame.sort_values("Strength rank", ascending=True, na_position="last")
@@ -262,7 +274,9 @@ else:
 st.subheader("Stage 8 — regime-aware intelligence")
 st.caption(
     "A contextual classification combining ADX trend structure, volatility clustering and anomaly/stress context. "
-    "Regime labels describe the observed environment; they are not predictions."
+    "Regime labels describe the observed environment; they are not predictions. "
+    f"Cross-sectional stress context: {market_stress_context['state']} "
+    f"({market_stress_context['anomalous']}/{market_stress_context['eligible']} eligible symbols anomalous)."
 )
 regime_rows = []
 for symbol, result in regime_by_symbol.items():
