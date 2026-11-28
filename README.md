@@ -113,3 +113,12 @@ The Stage 3 dashboard adds three read-only statistical views over stored 1h clos
 - **Market stress breadth:** summarizes the proportion of eligible tracked symbols with anomaly alerts, elevated-severity events and expanding volatility. It distinguishes localized, elevated and broad-market stress and reports affected symbols.
 
 The advanced panel requires BTCUSDT and adequate aligned hourly history for cross-asset comparisons. Missing or insufficient data is shown as unavailable rather than imputed. The stress labels are transparent heuristic thresholds, not calibrated probabilities. All outputs are descriptive; no exchange authentication, private account access, order placement, or trade execution is included.
+
+
+## Stage 3.5 adaptive statistical intelligence
+
+The scanner now includes an asset-specific adaptive volume diagnostic. For each symbol, it computes each closed candle's volume as a multiple of the median volume over the preceding 20 candles, then compares the latest multiple with up to 120 prior multiples. The current observation is excluded from its own reference distribution. The dashboard reports the empirical 80th-percentile elevated threshold, 95th-percentile spike threshold, historical median/MAD, robust z-score and baseline observation count.
+
+At least 30 prior ratio observations are required. Incomplete candles, zero/invalid reference medians, and insufficient histories are not silently imputed. A zero-MAD baseline is handled explicitly. The labels NORMAL, ELEVATED and SPIKE describe relative volume unusualness for that asset; they are not probabilities, forecasts or trade instructions.
+
+This is the first adaptive baseline module. Further adaptive thresholds should be added only with explicit timestamp alignment, no-lookahead tests, sparse-history handling and out-of-sample evaluation. Chronological walk-forward evaluation is preferred over randomly shuffled time-series splits; backtest selection and look-ahead bias remain material risks.

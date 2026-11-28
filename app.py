@@ -10,6 +10,7 @@ from streamlit_autorefresh import st_autorefresh
 from vxnqr.config import SETTINGS
 from vxnqr.anomaly import assess_market_anomaly
 from vxnqr.advanced_intelligence import analyze_cross_asset_relationships, analyze_volatility_clustering, summarize_market_stress
+from vxnqr.adaptive_intelligence import analyze_adaptive_volume
 from vxnqr.validation import evaluate_anomaly_history
 from vxnqr.exchange import PublicFuturesClient
 from vxnqr.indicators import add_indicators
@@ -113,6 +114,7 @@ for scan_symbol in universe_choices:
     one_hour = analyze_timeframe(scan_1h[scan_symbol])
     four_hour = analyze_timeframe(store.candles(scan_symbol, "4h", 500))
     volume = analyze_volume_activity(scan_1h[scan_symbol], lookback=20)
+    adaptive_volume = analyze_adaptive_volume(scan_1h[scan_symbol])
     volatility = analyze_volatility(scan_1h[scan_symbol], period=14, lookback=100)
     regime = detect_market_regime(scan_1h[scan_symbol], period=14)
     oi_history = store.open_interest_history(scan_symbol, period="1h", limit=500)
@@ -142,6 +144,11 @@ for scan_symbol in universe_choices:
         "4h momentum": four_hour["momentum"],
         "Volume activity": volume["state"],
         "Volume x median": volume["multiple"],
+        "Adaptive volume state": adaptive_volume["state"],
+        "Adaptive volume x baseline": adaptive_volume["current_multiple"],
+        "Adaptive spike threshold": adaptive_volume["spike_threshold"],
+        "Adaptive volume robust z": adaptive_volume["robust_z"],
+        "Adaptive baseline n": adaptive_volume["observations"],
         "Volatility": volatility["state"],
         "NATR %": volatility["natr_pct"],
         "Volatility percentile": volatility["percentile"],
@@ -243,6 +250,28 @@ else:
         "an anomaly alert identifies unusual conditions, not a directional prediction. Outcomes missing future candles are excluded per horizon."
     )
 
+
+st.subheader("Stage 3.5 — adaptive statistical intelligence")
+st.caption(
+    "Per-symbol volume thresholds are estimated from prior closed-candle volume ratios. "
+    "The current observation is excluded from its own quantile and median/MAD baseline; "
+    "symbols without enough history remain insufficient rather than receiving a forced label."
+)
+adaptive_columns = [
+    "Symbol", "Adaptive volume state", "Adaptive volume x baseline",
+    "Adaptive spike threshold", "Adaptive volume robust z", "Adaptive baseline n",
+]
+if not scan_frame.empty:
+    adaptive_view = scan_frame[adaptive_columns].copy()
+    adaptive_view = adaptive_view.sort_values(
+        ["Adaptive volume state", "Adaptive volume robust z"],
+        ascending=[True, False], na_position="last",
+    )
+    st.dataframe(adaptive_view, width="stretch", hide_index=True)
+    st.caption(
+        "Quantile thresholds are asset-specific empirical reference levels, not calibrated probabilities. "
+        "Robust z-scores use median absolute deviation; a zero-MAD baseline is handled explicitly."
+    )
 
 st.subheader("Stage 3 — advanced market intelligence")
 st.caption(
