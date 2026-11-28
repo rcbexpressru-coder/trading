@@ -94,11 +94,15 @@ def analyze_futures_positioning(
         price_change = None
 
     oi_change = None
-    oi_column = next((c for c in ("sum_open_interest_value", "sum_open_interest") if c in oi), None)
-    if oi_column:
-        values = pd.to_numeric(oi[oi_column], errors="coerce").dropna()
-        if len(values) > lookback and values.iloc[-lookback-1] > 0:
-            oi_change = float((values.iloc[-1] / values.iloc[-lookback-1] - 1) * 100)
+    oi_values = None
+    for oi_column in ("sum_open_interest_value", "sum_open_interest"):
+        if oi_column in oi:
+            candidate = pd.to_numeric(oi[oi_column], errors="coerce").dropna()
+            if len(candidate) > lookback:
+                oi_values = candidate
+                break
+    if oi_values is not None and oi_values.iloc[-lookback-1] > 0:
+        oi_change = float((oi_values.iloc[-1] / oi_values.iloc[-lookback-1] - 1) * 100)
 
     if price_change is None or oi_change is None:
         participation = "INSUFFICIENT_DATA"
