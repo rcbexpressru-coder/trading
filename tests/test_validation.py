@@ -44,3 +44,33 @@ def test_missing_future_data_is_not_fabricated():
     result = evaluate_anomaly_history(events, {"ETHUSDT": candles})
     assert result["details"].iloc[0]["forward_1h_pct"] is None
     assert result["summary"].empty
+
+
+def test_unclosed_future_candle_is_never_used_as_an_outcome():
+    now = pd.Timestamp.now(tz="UTC").floor("h")
+    candles = _candles(
+        [now - pd.Timedelta(hours=2), now - pd.Timedelta(hours=1), now + pd.Timedelta(hours=1)],
+        [100.0, 101.0, 150.0],
+    )
+    events = pd.DataFrame([
+        {"symbol": "BTCUSDT", "source_time": now.isoformat(), "level": "HIGH",
+         "score": 70, "coverage": 4, "components": [],
+         "first_seen_at": now.isoformat(), "last_seen_at": now.isoformat()}
+    ])
+    result = evaluate_anomaly_history(events, {"BTCUSDT": candles})
+    assert result["details"].iloc[0]["forward_1h_pct"] is None
+
+
+def test_horizons_are_measured_from_the_closed_anchor_candle():
+    now = pd.Timestamp.now(tz="UTC").floor("h")
+    times = [now - pd.Timedelta(hours=3), now - pd.Timedelta(hours=2),
+             now - pd.Timedelta(hours=1), now]
+    candles = _candles(times, [100.0, 100.0, 100.0, 110.0])
+    event_time = now - pd.Timedelta(minutes=30)
+    events = pd.DataFrame([
+        {"symbol": "ETHUSDT", "source_time": event_time.isoformat(), "level": "WATCH",
+         "score": 20, "coverage": 2, "components": [],
+         "first_seen_at": event_time.isoformat(), "last_seen_at": event_time.isoformat()}
+    ])
+    result = evaluate_anomaly_history(events, {"ETHUSDT": candles}, horizons=(1,))
+    assert result["details"].iloc[0]["forward_1h_pct"] is None

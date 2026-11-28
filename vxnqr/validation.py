@@ -8,7 +8,8 @@ def evaluate_anomaly_history(events, candle_map, horizons=(1, 4, 24)):
     """Measure price changes strictly after each persisted event timestamp.
 
     The anchor is the last 1h candle whose close_time is <= source_time.
-    Each horizon uses the first candle closing at or after source_time + N hours.
+    Only fully closed candles are eligible. Each horizon uses the first candle
+    closing at or after anchor_close_time + N hours.
     Events without both an anchor and a future candle are left unavailable.
     """
     columns = [
@@ -30,7 +31,10 @@ def evaluate_anomaly_history(events, candle_map, horizons=(1, 4, 24)):
         candles = frame.copy()
         candles["close_time"] = pd.to_datetime(candles["close_time"], utc=True, errors="coerce")
         candles["close"] = pd.to_numeric(candles["close"], errors="coerce")
-        candles = candles.dropna(subset=["close_time", "close"]).sort_values("close_time").reset_index(drop=True)
+        candles = candles.dropna(subset=["close_time", "close"])
+        candles = candles.loc[
+            (candles["close_time"] <= pd.Timestamp.now(tz="UTC")) & (candles["close"] > 0)
+        ].sort_values("close_time").drop_duplicates("close_time", keep="last").reset_index(drop=True)
         if candles.empty:
             continue
 
@@ -38,7 +42,9 @@ def evaluate_anomaly_history(events, candle_map, horizons=(1, 4, 24)):
         anchor_pos = int(close_times.searchsorted(source_time, side="right")) - 1
         if anchor_pos < 0:
             continue
-        anchor_price = float(candles.iloc[anchor_pos]["close"])
+        anchor_candle = candles.iloc[anchor_pos]
+        anchor_time = anchor_candle["close_time"]
+        anchor_price = float(anchor_candle["close"])
         if anchor_price <= 0:
             continue
 
@@ -66,7 +72,7 @@ def evaluate_anomaly_history(events, candle_map, horizons=(1, 4, 24)):
         }
         for horizon in horizons:
             horizon = int(horizon)
-            target = source_time + pd.Timedelta(hours=horizon)
+            target = anchor_time + pd.Timedelta(hours=horizon)
             future_pos = int(close_times.searchsorted(target, side="left"))
             value = None
             if future_pos < len(candles):

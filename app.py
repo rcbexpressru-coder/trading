@@ -145,9 +145,11 @@ for scan_symbol in universe_choices:
         scan_1h[scan_symbol], anomaly_level=anomaly["level"]
     )
     regime_by_symbol[scan_symbol] = regime_context
-    latest_closed = one_hour_candles.iloc[-1]["close_time"] if not one_hour_candles.empty else datetime.now(timezone.utc).isoformat()
-    if anomaly["level"] in {"WATCH", "ELEVATED", "HIGH"}:
-        anomaly_records.append({"symbol": scan_symbol, "source_time": latest_closed, "result": anomaly})
+    closed_times = pd.to_datetime(one_hour_candles["close_time"], utc=True, errors="coerce") if not one_hour_candles.empty else pd.Series(dtype="datetime64[ns, UTC]")
+    closed_times = closed_times.loc[closed_times.notna() & (closed_times <= pd.Timestamp.now(tz="UTC"))]
+    latest_closed = closed_times.max() if not closed_times.empty else None
+    if latest_closed is not None and anomaly["level"] in {"WATCH", "ELEVATED", "HIGH"}:
+        anomaly_records.append({"symbol": scan_symbol, "source_time": latest_closed.isoformat(), "result": anomaly})
     scores = [value for value in (one_hour["score"], four_hour["score"]) if value is not None]
     rs = relative.get(scan_symbol, {})
     scan_rows.append({
