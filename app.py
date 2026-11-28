@@ -10,15 +10,35 @@ from streamlit_autorefresh import st_autorefresh
 from vxnqr.config import SETTINGS
 from vxnqr.exchange import PublicFuturesClient
 from vxnqr.indicators import add_indicators
+from vxnqr.intelligence import analyze_multi_timeframe, analyze_timeframe
 from vxnqr.market_structure import add_market_structure
 from vxnqr.storage import MarketStore
+from vxnqr.universe import select_usdt_perpetuals
 
 st.set_page_config(page_title="VXNQR Crypto Intelligence", page_icon="📡", layout="wide")
 st.title("VXNQR :: Crypto Intelligence Engine")
 st.caption("Stage 2 — descriptive technical analysis and market structure • public data only • read-only")
 
+@st.cache_data(ttl=300, show_spinner=False)
+def discover_dashboard_universe():
+    async def _load():
+        async with PublicFuturesClient(SETTINGS.base_url, SETTINGS.http_timeout) as api:
+            info, tickers = await asyncio.gather(api.exchange_info(), api.ticker_24h())
+            return select_usdt_perpetuals(
+                info, tickers, limit=SETTINGS.max_symbols,
+                min_quote_volume=SETTINGS.min_quote_volume, pinned=SETTINGS.symbols,
+            )
+    try:
+        return asyncio.run(_load())
+    except Exception as exc:
+        st.warning(f"Live coin-universe discovery unavailable; showing configured symbols. {exc}")
+        return list(SETTINGS.symbols)
+
+
+universe_choices = discover_dashboard_universe()
+
 with st.sidebar:
-    choices = list(dict.fromkeys(SETTINGS.symbols + ("BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT")))
+    choices = list(dict.fromkeys(universe_choices + list(SETTINGS.symbols)))
     symbols = st.multiselect("Symbols", choices, default=list(SETTINGS.symbols))
     tf = st.selectbox("Timeframe", ["1m", "5m", "15m", "1h", "4h"], index=2)
     refresh = st.selectbox("Refresh seconds", [15, 30, 60], index=0)
@@ -69,6 +89,55 @@ if not snaps.empty:
     st.dataframe(view, width="stretch", hide_index=True)
 else:
     st.info("No snapshots available yet.")
+
+st.subheader("Market-wide coin scanner")
+st.caption(
+    "Eligible, liquid USDT perpetuals discovered from public exchange metadata. "
+    "The scanner summarizes stored 1h/4h conditions; it does not predict returns or issue trade instructions."
+)
+scan_rows = []
+for scan_symbol in universe_choices:
+    one_hour = analyze_timeframe(store.candles(scan_symbol, "1h", 500))
+    four_hour = analyze_timeframe(store.candles(scan_symbol, "4h", 500))
+    scores = [value for value in (one_hour["score"], four_hour["score"]) if value is not None]
+    scan_rows.append({
+        "Symbol": scan_symbol,
+        "1h trend": one_hour["trend"],
+        "4h trend": four_hour["trend"],
+        "1h momentum": one_hour["momentum"],
+        "4h momentum": four_hour["momentum"],
+        "1h volatility": one_hour["volatility"],
+        "4h volatility": four_hour["volatility"],
+        "Condition score": round(sum(scores) / len(scores), 1) if len(scores) == 2 else None,
+        "Data": "Ready" if len(scores) == 2 else "Collecting / insufficient",
+    })
+scan_frame = pd.DataFrame(scan_rows)
+if not scan_frame.empty:
+    scan_frame["_strength"] = scan_frame["Condition score"].abs()
+    scan_frame = scan_frame.sort_values("_strength", ascending=False, na_position="last").drop(columns="_strength")
+    st.dataframe(scan_frame, width="stretch", hide_index=True)
+else:
+    st.info("No eligible contracts were discovered.")
+
+st.subheader("Multi-timeframe trend alignment")
+st.caption(
+    "EMA 20/50/200 alignment and EMA slope define trend; RSI and MACD histogram describe momentum; "
+    "ATR as a percentage of price describes relative volatility. All calculations use closed candles."
+)
+alignment_rows = []
+for symbol in symbols:
+    frames = {timeframe: store.candles(symbol, timeframe, 500)
+              for timeframe in ("5m", "15m", "1h", "4h")}
+    report = analyze_multi_timeframe(frames)
+    row = {"Symbol": symbol, "Alignment": report["alignment"],
+           "Composite score": report["composite_score"]}
+    for timeframe, result in report["timeframes"].items():
+        row[f"{timeframe} trend"] = result["trend"]
+        row[f"{timeframe} momentum"] = result["momentum"]
+        row[f"{timeframe} volatility"] = result["volatility"]
+    alignment_rows.append(row)
+if alignment_rows:
+    st.dataframe(pd.DataFrame(alignment_rows), width="stretch", hide_index=True)
 
 st.subheader("Historical futures context")
 st.caption(
