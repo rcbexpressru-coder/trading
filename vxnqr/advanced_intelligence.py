@@ -186,7 +186,7 @@ def summarize_market_stress(anomaly_map: dict[str, dict], volatility_map: dict[s
     pct = len(anomalous) / len(eligible) * 100 if eligible else None
     state = ("INSUFFICIENT_DATA" if not eligible else
              "BROAD_MARKET_STRESS" if pct >= 40 and len(expanding) >= 2 else
-             "ELEVATED_MARKET_STRESS" if pct >= 20 or len(expanding) >= 3 else
+             "ELEVATED_MARKET_STRESS" if (pct >= 20 and len(anomalous) >= 3) or len(expanding) >= 3 else
              "LOCALIZED_STRESS" if anomalous or expanding else "CALM")
     affected = sorted(set(anomalous) | set(expanding))
     return {
