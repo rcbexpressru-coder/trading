@@ -1,6 +1,6 @@
-# VXNQR Crypto Intelligence Engine — Stage 1
+# VXNQR Crypto Intelligence Engine — Stage 2
 
-Read-only local public-market-data collector and dashboard for USDⓈ-M futures.
+Read-only local public-market-data collector and descriptive analytics dashboard for Binance USDⓈ-M futures.
 
 ## Bangladesh compliance boundary
 Bangladesh Bank FEPD-2 Circular No. 09 (29 October 2026) reiterates restrictions on virtual assets and activities facilitating their exchange, transfer, or trading. This project is restricted to public-data ingestion and general visualization. Do not use it to facilitate, recommend, arrange, simulate, or execute crypto trades from Bangladesh unless qualified local counsel confirms the intended use is lawful. Not legal advice.
@@ -30,7 +30,33 @@ Continuous local collection:
 python -m vxnqr.collector --loop
 ```
 
-No API key is used. Endpoints: `/fapi/v1/klines`, `/fapi/v1/premiumIndex`, `/fapi/v1/depth`.
+No API key is used. Public endpoints: `/fapi/v1/klines`, `/fapi/v1/premiumIndex`, `/fapi/v1/depth`, and `/fapi/v1/openInterest`.
 Official docs: https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api
 
 Latest candles can be incomplete; REST depth is a snapshot, not a synchronized order book. API availability and rate limits are controlled by the exchange.
+
+
+## Stage 2 analytics
+
+The dashboard currently calculates and displays:
+- EMA 20, 50, and 200
+- RSI 14 using Wilder smoothing
+- MACD (12, 26, 9)
+- Bollinger Bands (20, 2 standard deviations)
+- ATR 14 using Wilder smoothing
+- Confirmed swing highs/lows, HH/HL/LH/LL labels, and close-based BOS/CHoCH annotations
+- Latest funding rate, open-interest snapshot, mark/index prices, mark-index basis, and top-of-book spread snapshot
+
+Only fully closed candles are used for chart calculations. Swing points are shown only after their right-side confirmation bars have elapsed. Existing SQLite databases are migrated automatically to add the open-interest and basis snapshot fields.
+
+These values are descriptive historical/current market observations. They are not forecasts, trading recommendations, or instructions.
+
+## Tests
+
+Run the local unit tests:
+```powershell
+python -m pytest -q
+python -m compileall -q app.py vxnqr tests
+```
+
+GitHub Actions runs the same tests and compile check on pushes to the Stage 2 branch.
