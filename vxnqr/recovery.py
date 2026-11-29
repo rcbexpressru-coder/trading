@@ -66,7 +66,7 @@ def create_verified_backup(source_path: str | Path, backup_path: str | Path) -> 
                 origin.backup(target, pages=256, sleep=0.05)
                 target.commit()
         user_version = _assert_integrity(temporary)
-        with temporary.open("rb") as handle:
+        with temporary.open("rb+") as handle:
             os.fsync(handle.fileno())
         os.replace(temporary, destination)
         return {
@@ -116,7 +116,7 @@ def restore_verified_backup(
         restored_version = _assert_integrity(temporary)
         if restored_version != backup_version:
             raise ValueError("Restored SQLite user_version differs from the verified backup.")
-        with temporary.open("rb") as handle:
+        with temporary.open("rb+") as handle:
             os.fsync(handle.fileno())
         os.replace(temporary, target)
         return {
