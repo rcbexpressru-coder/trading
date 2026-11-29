@@ -84,7 +84,7 @@ python -m pytest -q
 python -m compileall -q app.py vxnqr tests
 ```
 
-GitHub Actions runs the same tests and compile check on pushes to the Stage 2 branch.
+GitHub Actions runs the same test, dependency-consistency, and compile checks on pushes to `main` and pull requests targeting `main`.
 
 
 ### Explainable anomaly monitor
