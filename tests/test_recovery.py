@@ -81,9 +81,10 @@ def test_restore_refuses_wal_sidecars_without_touching_target(tmp_path):
     _database(target, "keep-this")
     (tmp_path / "target.db-wal").write_bytes(b"active wal marker")
 
+    original_bytes = target.read_bytes()
     with pytest.raises(RuntimeError, match="sidecars"):
         restore_verified_backup(backup, target, overwrite=True)
-    assert _value(target) == "keep-this"
+    assert target.read_bytes() == original_bytes
 
 
 def test_restore_rejects_corrupt_backup_without_creating_target(tmp_path):
