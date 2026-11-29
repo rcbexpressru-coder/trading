@@ -268,7 +268,7 @@ A release candidate is not complete until all applicable items are evidenced:
 3. The dashboard is opened locally and BTCUSDT/ETHUSDT charts plus Operational Intelligence, Strategy Evidence Matrix, System Readiness, and Stage 37 replay are inspected.
 4. The collector runs long enough to generate fresh, timestamped observations; source freshness and missing-feed states are reviewed.
 5. A local backup and restore procedure for the SQLite database is tested separately from `quick_check`.
-6. Security and legal/regulatory reviews are completed before any use beyond permitted public-data visualization.
+6. Security review and production deployment configuration are completed before external distribution. VXNQR's technical readiness gates do not re-litigate an operator's separately obtained jurisdictional permissions.
 
 CI success does not prove local Windows acceptance, exchange completeness, predictive performance, legal compliance, or production availability. Live trading, account authentication, and order execution remain disabled by design.
 
