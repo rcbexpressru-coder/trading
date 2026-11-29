@@ -272,3 +272,26 @@ A release candidate is not complete until all applicable items are evidenced:
 
 CI success does not prove local Windows acceptance, exchange completeness, predictive performance, legal compliance, or production availability. Live trading, account authentication, and order execution remain disabled by design.
 
+
+
+## Stage 41 — Verified SQLite recovery
+
+The recovery module adds an online SQLite backup using the SQLite backup API, followed by `PRAGMA integrity_check`, SHA-256 identification, and same-directory atomic publication. A failed backup does not replace the previously published backup. Restore validates the backup before preparing a replacement, requires explicit `overwrite=True` when the destination exists, checks the restored database, and atomically publishes it only after validation. Restore refuses a target with `-wal` or `-shm` sidecars; stop all target database users before restoring.
+
+Example:
+
+```python
+from vxnqr.recovery import create_verified_backup, restore_verified_backup
+
+backup = create_verified_backup("data/vxnqr.db", "backups/vxnqr-verified.sqlite3")
+print(backup["status"], backup["sha256"])
+
+# Only after stopping all processes that use the target database:
+restore = restore_verified_backup(
+    "backups/vxnqr-verified.sqlite3",
+    "data/vxnqr-restored.db",
+)
+print(restore["status"], restore["integrity_check"])
+```
+
+These functions provide local integrity-checked backup/restore primitives, not a complete disaster-recovery program. Operators must still test recovery on their actual Windows installation, retain independent/off-host copies, define retention and encryption, and rehearse restoration with the collector and dashboard stopped. No automated scheduler, remote upload, credential handling, or trading functionality is included. Stage 41 is covered by isolated SQLite tests on the Windows and Ubuntu CI matrix.
