@@ -2,7 +2,7 @@ name: Python tests
 
 on:
   push:
-    branches: ["feature/stage-2-intelligence"]
+    branches: ["main"]
   pull_request:
     branches: ["feature/stage-2-intelligence"]
 
