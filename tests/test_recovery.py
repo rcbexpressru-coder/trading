@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import closing
 
 import pytest
 
@@ -6,15 +7,16 @@ from vxnqr.recovery import create_verified_backup, restore_verified_backup
 
 
 def _database(path, value="original", user_version=7):
-    with sqlite3.connect(path) as connection:
-        connection.execute("CREATE TABLE IF NOT EXISTS observations (id INTEGER PRIMARY KEY, value TEXT)")
-        connection.execute("DELETE FROM observations")
-        connection.execute("INSERT INTO observations(value) VALUES(?)", (value,))
-        connection.execute(f"PRAGMA user_version={int(user_version)}")
+    with closing(sqlite3.connect(path)) as connection:
+        with connection:
+            connection.execute("CREATE TABLE IF NOT EXISTS observations (id INTEGER PRIMARY KEY, value TEXT)")
+            connection.execute("DELETE FROM observations")
+            connection.execute("INSERT INTO observations(value) VALUES(?)", (value,))
+            connection.execute(f"PRAGMA user_version={int(user_version)}")
 
 
 def _value(path):
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection:
         return connection.execute("SELECT value FROM observations").fetchone()[0]
 
 
