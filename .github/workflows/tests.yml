@@ -4,7 +4,7 @@ on:
   push:
     branches: ["main"]
   pull_request:
-    branches: ["feature/stage-2-intelligence"]
+    branches: ["main"]
 
 # Cancel superseded runs on the same ref so only the newest commit consumes runners.
 concurrency:
