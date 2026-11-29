@@ -9,6 +9,7 @@ import hashlib
 import os
 import sqlite3
 import tempfile
+from contextlib import closing
 from pathlib import Path
 
 
@@ -22,7 +23,7 @@ def _integrity_check(connection: sqlite3.Connection) -> list[str]:
 def _assert_integrity(path: Path) -> int:
     if not path.is_file():
         raise FileNotFoundError(f"SQLite database does not exist: {path}")
-    with sqlite3.connect(str(path), timeout=10) as connection:
+    with closing(sqlite3.connect(str(path), timeout=10)) as connection:
         result = _integrity_check(connection)
         if result != ["ok"]:
             raise ValueError(f"SQLite integrity check failed for {path}: {result[:10]}")
@@ -61,8 +62,8 @@ def create_verified_backup(source_path: str | Path, backup_path: str | Path) -> 
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = _temporary_database(destination.parent, f".{destination.name}.")
     try:
-        with sqlite3.connect(str(source), timeout=30) as origin:
-            with sqlite3.connect(str(temporary), timeout=30) as target:
+        with closing(sqlite3.connect(str(source), timeout=30)) as origin:
+            with closing(sqlite3.connect(str(temporary), timeout=30)) as target:
                 origin.backup(target, pages=256, sleep=0.05)
                 target.commit()
         user_version = _assert_integrity(temporary)
@@ -109,8 +110,8 @@ def restore_verified_backup(
 
     temporary = _temporary_database(target.parent, f".{target.name}.restore.")
     try:
-        with sqlite3.connect(str(backup), timeout=30) as origin:
-            with sqlite3.connect(str(temporary), timeout=30) as restored:
+        with closing(sqlite3.connect(str(backup), timeout=30)) as origin:
+            with closing(sqlite3.connect(str(temporary), timeout=30)) as restored:
                 origin.backup(restored, pages=256, sleep=0.05)
                 restored.commit()
         restored_version = _assert_integrity(temporary)
